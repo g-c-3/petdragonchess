@@ -1,0 +1,120 @@
+package com.petdragon.app
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+
+class MainActivity : ComponentActivity() {
+
+    private var webView: WebView? = null
+
+    // Everything is served from this virtual https origin, so ES-module import(),
+    // WebAssembly streaming and Blob workers behave exactly as on a real website.
+    private val host = "appassets.androidplatform.net"
+    private val startUrl = "https://$host/assets/index.html"
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val bg = Color.parseColor("#1A1A2E")
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+
+        val root = FrameLayout(this).apply { setBackgroundColor(bg) }
+        setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+
+        createWebView(bg).also {
+            webView = it
+            root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            it.loadUrl(startUrl)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    private fun createWebView(bg: Int): WebView {
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        WebView.setWebContentsDebuggingEnabled(debuggable)
+
+        val loader = WebViewAssetLoader.Builder()
+            .setDomain(host)
+            .addPathHandler("/assets/", MimeAssetsHandler(this))
+            .build()
+
+        return WebView(this).apply {
+            setBackgroundColor(bg)
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true          // localStorage (console dashboard prefs)
+                allowFileAccess = false
+                allowContentAccess = false
+                mediaPlaybackRequiresUserGesture = false
+                setSupportZoom(false)
+                builtInZoomControls = false
+                textZoom = 100                    // keep layout identical regardless of system font size
+                cacheMode = WebSettings.LOAD_DEFAULT
+            }
+            addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView, request: WebResourceRequest
+                ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView, request: WebResourceRequest
+                ): Boolean {
+                    if (request.url.host == host) return false
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                    return true
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView, detail: RenderProcessGoneDetail
+                ): Boolean {
+                    // Renderer died (e.g. low memory): rebuild the view instead of crashing.
+                    recreate()
+                    return true
+                }
+            }
+        }
+    }
+
+    override fun onResume() { super.onResume(); webView?.onResume() }
+    override fun onPause() { webView?.onPause(); super.onPause() }
+
+    override fun onDestroy() {
+        webView?.apply {
+            (parent as? ViewGroup)?.removeView(this)
+            destroy()
+        }
+        webView = null
+        super.onDestroy()
+    }
+}

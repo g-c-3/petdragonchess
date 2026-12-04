@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.PetDragon" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/pd_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowSplashScreenBackground">@color/pd_icon_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

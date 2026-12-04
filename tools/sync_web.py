@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Build the app's web assets from the engine repository (DECISIONS.md 3, 7).
+
+Usage: sync_web.py --index <engine web/index.html> --pkg <dir with pet_dragon.js and pet_dragon_bg.wasm>
+
+Writes app/src/main/assets/index.html (patched copy) and assets/pkg/. Every patch asserts the exact number of
+matches, so a changed page fails loudly instead of shipping half patched.
+"""
+import argparse, pathlib, shutil, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ASSETS = ROOT / "app/src/main/assets"
+
+FONT_IMPORT = ("@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700"
+               "&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap');")
+FONTS = [("Playfair Display", "playfair-display-latin-400-normal", 400),
+         ("Playfair Display", "playfair-display-latin-700-normal", 700),
+         ("DM Mono", "dm-mono-latin-400-normal", 400),
+         ("DM Mono", "dm-mono-latin-500-normal", 500),
+         ("DM Sans", "dm-sans-latin-300-normal", 300),
+         ("DM Sans", "dm-sans-latin-400-normal", 400),
+         ("DM Sans", "dm-sans-latin-500-normal", 500)]
+H2C = '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>'
+LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
+
+
+def patch(src: str, old: str, new: str, count: int) -> str:
+    found = src.count(old)
+    if found != count:
+        sys.exit(f"patch target found {found} times, expected {count}: {old[:70]}")
+    return src.replace(old, new)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--index", required=True)
+    ap.add_argument("--pkg", required=True)
+    a = ap.parse_args()
+
+    src = pathlib.Path(a.index).read_text(encoding="utf8")
+    faces = "\n  ".join(
+        f"@font-face{{font-family:'{fam}';font-style:normal;font-weight:{w};font-display:swap;"
+        f"src:url('fonts/{f}.woff2') format('woff2');}}" for fam, f, w in FONTS)
+    src = patch(src, FONT_IMPORT, faces, 1)
+    src = patch(src, H2C, '<script src="lib/html2canvas.min.js"></script>', 1)
+    src = patch(src, LOGO, "logo.png", 2)
+    src = patch(src, "</script>\n<style>\n  @font-face",
+                '</script>\n<script src="android-bridge.js"></script>\n<style>\n  @font-face', 1)
+    (ASSETS / "index.html").write_text(src, encoding="utf8")
+
+    pkg = ASSETS / "pkg"
+    pkg.mkdir(parents=True, exist_ok=True)
+    for name in ("pet_dragon.js", "pet_dragon_bg.wasm"):
+        shutil.copyfile(pathlib.Path(a.pkg) / name, pkg / name)
+    print("synced:", len(src), "bytes of index.html")
+
+
+if __name__ == "__main__":
+    main()
