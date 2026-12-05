@@ -8047,7 +8047,7 @@ async function copyShareText() {
   ctx.font = `bold ${9 * S}px Arial, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`▶  Play at: ${gameUrl}`, W / 2, y + LINK_H / 2);
+  ctx.fillText('▶  Download Pet Dragon Chess', W / 2, y + LINK_H / 2);
   y += LINK_H;
 
   // ── Footer watermark ──
@@ -8080,13 +8080,13 @@ async function copyShareText() {
   setTimeout(() => URL.revokeObjectURL(dlUrl), 1000);
 
   // Then also try native share sheet (with or without file support)
-  const shareText = `🐉 Pet Dragon\n${d.cleanOutcome}\nDifficulty: ${d.preset.emoji} ${d.preset.name} (${tier})\nMoves: ${d.moves} | I played: ${d.playerColorLabel}\nPlay at: ${gameUrl}`;
+  const shareText = `🐉 Pet Dragon\n${d.cleanOutcome}\nDifficulty: ${d.preset.emoji} ${d.preset.name} (${tier})\nMoves: ${d.moves} | I played: ${d.playerColorLabel}\nDownload Pet Dragon Chess`;
 
   if (navigator.share) {
     // Try with file first, fall back to text-only share
     const shareWithFile = navigator.canShare && navigator.canShare({ files: [file] });
     const sharePayload = shareWithFile
-      ? { title: '🐉 Pet Dragon', text: `Play at: ${gameUrl}`, files: [file] }
+      ? { title: '🐉 Pet Dragon', text: 'Download Pet Dragon Chess', files: [file] }
       : { title: '🐉 Pet Dragon', text: shareText };
 
     navigator.share(sharePayload)

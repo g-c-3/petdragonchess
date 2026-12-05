@@ -24,6 +24,11 @@ H2C = '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/htm
 TW_SCRIPT = ('<script src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/twemoji.min.js" '
              'crossorigin="anonymous"></script>')
 TW_BASE = "base: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/'"
+# Share card strip and share text: the page puts its own address after "Play at"; inside the app that is
+# the internal asset address, so the app shows a plain text label instead (DECISIONS.md 26).
+SHARE_STRIP = "`▶  Play at: ${gameUrl}`"
+SHARE_TEXT = "Play at: ${gameUrl}`;"
+SHARE_PAYLOAD = "text: `Play at: ${gameUrl}`"
 LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
 
 
@@ -49,6 +54,9 @@ def main() -> None:
     src = patch(src, LOGO, "logo.png", 2)
     src = patch(src, TW_SCRIPT, '<script src="lib/twemoji.min.js"></script>', 1)
     src = patch(src, TW_BASE, "base: 'twemoji/'", 1)
+    src = patch(src, SHARE_STRIP, "'\u25b6  Download Pet Dragon Chess'", 1)
+    src = patch(src, SHARE_TEXT, "Download Pet Dragon Chess`;", 1)
+    src = patch(src, SHARE_PAYLOAD, "text: 'Download Pet Dragon Chess'", 1)
     src = patch(src, "</script>\n<style>\n  @font-face",
                 '</script>\n<script src="android-bridge.js"></script>\n<style>\n  @font-face', 1)
     (ASSETS / "index.html").write_text(src, encoding="utf8")
