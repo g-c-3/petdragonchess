@@ -1,0 +1,40 @@
+name: bootstrap-verification
+
+# Run by the owner when a dependency changes (DECISIONS.md 29). Writes SHA-256 checksums of every
+# library and plugin the build resolves into gradle/verification-metadata.xml, proves the normal
+# build tasks pass with the file, then commits it to main. No signing secrets are used.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Write checksums
+        run: |
+          chmod +x gradlew
+          rm -f gradle/verification-metadata.xml
+          ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease
+          test -s gradle/verification-metadata.xml
+          ls -l gradle/verification-metadata.xml
+
+      - name: Build with verification on
+        run: ./gradlew --no-daemon assembleDebug assembleRelease
+
+      - name: Commit the file
+        run: |
+          git add gradle/verification-metadata.xml
+          git -c user.name=g-c-3 -c user.email= commit -m "Dependency verification checksums"
+          git push origin HEAD:main
