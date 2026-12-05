@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Launch test on a running emulator (DECISIONS.md 33).
+
+Installs the debug APK, opens the game, starts a game as Black and waits for the bot's first
+move. Results go to the log and to workflow annotations (readable through the API).
+Exit 0 only when the page loaded and the engine answered.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+APP = "com.petdragon.app"
+ACTIVITY = APP + "/.MainActivity"
+PAGE_TIMEOUT = 90
+ENGINE_TIMEOUT = 60
+MOVE = re.compile(r"\b(O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x?[a-h]?[1-8])[+#]?\b")
+
+
+def adb(*args, check=True):
+    r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=120)
+    if check and r.returncode != 0:
+        raise RuntimeError("adb %s failed: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout
+
+
+def note(level, title, msg):
+    title = title.replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
+    msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print("::%s title=%s::%s" % (level, title, msg[:3500]), flush=True)
+
+
+def parse_nodes(xml_text):
+    """Return [(label, (cx, cy))] for every node that has a text or content description."""
+    out = []
+    root = ET.fromstring(xml_text)
+    for n in root.iter("node"):
+        label = (n.get("text") or n.get("content-desc") or "").strip()
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds") or "")
+        if label and m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            out.append((label, ((x1 + x2) // 2, (y1 + y2) // 2)))
+    return out
+
+
+def dump():
+    adb("shell", "uiautomator", "dump", "/sdcard/pd.xml", check=False)
+    xml_text = adb("shell", "cat", "/sdcard/pd.xml", check=False)
+    start = xml_text.find("<?xml")
+    return parse_nodes(xml_text[start:]) if start >= 0 else []
+
+
+def find(nodes, word):
+    exact = [n for n in nodes if n[0].lower() == word.lower()]
+    part = [n for n in nodes if word.lower() in n[0].lower()]
+    return (exact or part or [None])[0]
+
+
+def wait_for(word, timeout):
+    end = time.time() + timeout
+    nodes = []
+    while time.time() < end:
+        nodes = dump()
+        hit = find(nodes, word)
+        if hit:
+            return hit, nodes
+        time.sleep(2)
+    return None, nodes
+
+
+def tap(point):
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+
+
+def fail(title, nodes):
+    labels = sorted({n[0] for n in nodes})
+    note("error", title, "Labels seen (%d): %s" % (len(labels), " | ".join(labels)[:2800]))
+    log = adb("logcat", "-d", "-t", "400", "-s", "chromium:W", "WebView:W", "AndroidRuntime:E", check=False)
+    note("error", "logcat", log[-1800:] or "(empty)")
+    sys.exit(1)
+
+
+def main():
+    apk = sys.argv[1]
+    adb("install", "-r", apk)
+    adb("logcat", "-c", check=False)
+    out = adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
+    note("notice", "emulator launch", "am start: %s (emulator timing, not a phone measurement)" % times)
+
+    hit, nodes = wait_for("Start Game", PAGE_TIMEOUT)
+    if not hit:
+        fail("page did not show the New Game card", nodes)
+    note("notice", "page loaded", "New Game card found")
+
+    black = find(nodes, "Black")
+    if black:
+        tap(black[1])
+        time.sleep(1)
+    before = {n[0] for n in dump()}
+    tap(hit[1])
+
+    end = time.time() + ENGINE_TIMEOUT
+    seen_engine = False
+    new_moves = []
+    nodes = []
+    while time.time() < end:
+        time.sleep(2)
+        nodes = dump()
+        labels = {n[0] for n in nodes}
+        if any("thinking" in l.lower() or l.strip().lower() == "ready" for l in labels):
+            seen_engine = True
+        new_moves = [l for l in labels - before if MOVE.search(l) and "start game" not in l.lower()]
+        if new_moves:
+            break
+
+    if not new_moves:
+        fail("bot did not answer (engine panel seen: %s)" % seen_engine, nodes)
+    note("notice", "engine answered", "New move labels: %s" % " | ".join(sorted(new_moves))[:800])
+    print("launch test passed")
+
+
+if __name__ == "__main__":
+    main()
