@@ -84,6 +84,15 @@ class AndroidBridge(private val activity: MainActivity) {
         }
     }
 
+    @JavascriptInterface
+    fun appVersion(): String = activity.updater.version
+
+    @JavascriptInterface
+    fun checkUpdate() = activity.updater.check()
+
+    @JavascriptInterface
+    fun installUpdate() = activity.updater.install()
+
     private fun toast(msg: String) {
         activity.runOnUiThread { Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
     }

@@ -25,6 +25,12 @@ class MainActivity : ComponentActivity() {
 
     private var webView: WebView? = null
 
+    val updater by lazy { Updater(this) }
+
+    fun runJs(js: String) {
+        runOnUiThread { webView?.evaluateJavascript(js, null) }
+    }
+
     // Everything is served from this virtual https origin, so ES-module import(),
     // WebAssembly streaming and Blob workers behave exactly as on a real website.
     private val host = "appassets.androidplatform.net"
@@ -110,6 +116,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() { webView?.onPause(); super.onPause() }
 
     override fun onDestroy() {
+        Updater.active = null
         webView?.apply {
             (parent as? ViewGroup)?.removeView(this)
             destroy()

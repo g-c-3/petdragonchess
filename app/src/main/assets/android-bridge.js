@@ -80,4 +80,93 @@
       }
     });
   }
+
+  // 4) Update card: the header title opens it (replaces the page's reload action, DECISIONS.md 22).
+  if (typeof B.appVersion !== 'undefined') {
+    (function () {
+      var card, btn, msg, bar, fill, ver, avail = null, working = false;
+      var GHOST = 'background:transparent;border:1px solid var(--border);color:var(--text-muted);';
+
+      function setBtn(text, enabled, tap) {
+        btn.textContent = text;
+        btn.disabled = !enabled;
+        btn.style.opacity = enabled ? '' : '0.6';
+        btn.style.cursor = enabled ? 'pointer' : 'default';
+        btn._tap = tap || null;
+      }
+      function check() { B.checkUpdate(); }
+      function install() { B.installUpdate(); }
+      function availLabel() { return 'v' + avail.current + ' \u2192 v' + avail.latest; }
+      function idle() { setBtn(avail ? availLabel() : 'Check for update', true, avail ? install : check); }
+
+      window.pdUpdate = function (s) {
+        if (!card) return;
+        bar.style.display = 'none';
+        msg.textContent = '';
+        working = false;
+        switch (s.state) {
+          case 'checking': working = true; setBtn('Checking\u2026', false); break;
+          case 'uptodate': avail = null; setBtn('Up to date \u2713', false); break;
+          case 'none': avail = null; msg.textContent = 'No release published yet.'; idle(); break;
+          case 'available': avail = s; msg.textContent = 'Tap to download and install.'; idle(); break;
+          case 'downloading':
+            working = true; bar.style.display = 'block'; fill.style.width = s.percent + '%';
+            setBtn('Downloading ' + s.percent + '%', false); break;
+          case 'installing':
+          case 'confirm':
+            working = true; msg.textContent = 'Confirm in the Android install screen.'; setBtn('Installing\u2026', false); break;
+          case 'permission':
+            msg.textContent = 'Allow installs for Pet Dragon in the screen that opened, then tap again.'; idle(); break;
+          case 'done': msg.textContent = 'Updated.'; setBtn('Done', false); break;
+          default: msg.textContent = s.message || 'Something went wrong.'; idle();
+        }
+      };
+
+      function build() {
+        var ov = document.createElement('div');
+        ov.className = 'setup-overlay hidden';
+        ov.innerHTML =
+          '<div class="setup-modal" role="dialog" aria-label="Update">' +
+          '<h2>Update</h2>' +
+          '<div class="setup-step"><div class="setup-step-label" style="text-align:center">Installed</div>' +
+          '<div class="upd-ver" style="text-align:center;font-family:\'DM Mono\',monospace;font-size:1.15rem;color:var(--text)"></div></div>' +
+          '<div class="upd-msg" style="min-height:1.2em;text-align:center;font-size:0.85rem;color:var(--text-muted)"></div>' +
+          '<div class="upd-bar" style="display:none;height:6px;border-radius:3px;background:rgba(255,255,255,0.1);overflow:hidden">' +
+          '<div class="upd-fill" style="height:100%;width:0;background:var(--accent);transition:width 0.15s"></div></div>' +
+          '<button class="setup-start-btn upd-btn"></button>' +
+          '<button class="setup-start-btn upd-close" style="' + GHOST + '">Close</button>' +
+          '</div>';
+        document.body.appendChild(ov);
+        card = ov;
+        ver = ov.querySelector('.upd-ver');
+        msg = ov.querySelector('.upd-msg');
+        bar = ov.querySelector('.upd-bar');
+        fill = ov.querySelector('.upd-fill');
+        btn = ov.querySelector('.upd-btn');
+        btn.addEventListener('click', function () { if (btn._tap) btn._tap(); });
+        ov.querySelector('.upd-close').addEventListener('click', close);
+        ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+      }
+      function open() {
+        if (!card) build();
+        ver.textContent = 'v' + B.appVersion();
+        if (!working) { msg.textContent = ''; bar.style.display = 'none'; idle(); }
+        card.classList.remove('hidden');
+      }
+      function close() { card.classList.add('hidden'); }
+
+      document.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.closest && t.closest('span.logo')) {
+          e.preventDefault();
+          e.stopPropagation();
+          open();
+        }
+      }, true);
+      document.addEventListener('DOMContentLoaded', function () {
+        var l = document.querySelector('span.logo');
+        if (l) l.title = 'Update';
+      });
+    })();
+  }
 })();
