@@ -3,8 +3,23 @@
  * work inside the app. Does nothing in a normal browser (no AndroidBridge). */
 (function () {
   'use strict';
-  var B = window.AndroidBridge;
-  if (!B) return;
+  var P = window.AndroidBridge;
+  if (!P || typeof P.postMessage !== 'function') return;
+
+  // One text message per call: operation, then fields separated by newlines (text fields URI-encoded,
+  // a file's base64 last). Mirrors AndroidBridge.kt (DECISIONS.md 25).
+  function enc(s) { return encodeURIComponent(s == null ? '' : String(s)); }
+  var B = {
+    saveFile: function (name, mime, b64) { P.postMessage('saveFile\n' + enc(name) + '\n' + enc(mime) + '\n' + b64); },
+    shareFile: function (name, mime, b64, text) {
+      P.postMessage('shareFile\n' + enc(name) + '\n' + enc(mime) + '\n' + enc(text) + '\n' + b64);
+    },
+    shareText: function (title, text) { P.postMessage('shareText\n' + enc(title) + '\n' + enc(text)); },
+    keepScreenOn: function (on) { P.postMessage('keepScreenOn\n' + (on ? '1' : '0')); },
+    version: function () { P.postMessage('version'); },
+    checkUpdate: function () { P.postMessage('checkUpdate'); },
+    installUpdate: function () { P.postMessage('installUpdate'); }
+  };
 
   function blobToBase64(blob) {
     return new Promise(function (resolve, reject) {
@@ -82,9 +97,11 @@
   }
 
   // 4) Update card: the header title opens it (replaces the page's reload action, DECISIONS.md 22).
-  if (typeof B.appVersion !== 'undefined') {
+  {
     (function () {
-      var card, btn, msg, bar, fill, ver, avail = null, working = false;
+      var card, btn, msg, bar, fill, ver, avail = null, working = false, version = '';
+      window.pdVersion = function (v) { version = v; if (ver) ver.textContent = 'v' + v; };
+      B.version();
       var GHOST = 'background:transparent;border:1px solid var(--border);color:var(--text-muted);';
 
       function setBtn(text, enabled, tap) {
@@ -149,7 +166,8 @@
       }
       function open() {
         if (!card) build();
-        ver.textContent = 'v' + B.appVersion();
+        ver.textContent = version ? 'v' + version : '';
+        B.version();
         if (!working) { msg.textContent = ''; bar.style.display = 'none'; idle(); }
         card.classList.remove('hidden');
       }

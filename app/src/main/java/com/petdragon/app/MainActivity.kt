@@ -20,6 +20,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 
 class MainActivity : ComponentActivity() {
 
@@ -62,7 +64,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(bg: Int): WebView {
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         WebView.setWebContentsDebuggingEnabled(debuggable)
@@ -86,7 +88,16 @@ class MainActivity : ComponentActivity() {
                 textZoom = 100                    // keep layout identical regardless of system font size
                 cacheMode = WebSettings.LOAD_DEFAULT
             }
-            addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
+            // The page bridge is served to the asset origin only (DECISIONS.md 25).
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                val bridge = AndroidBridge(this@MainActivity, host)
+                WebViewCompat.addWebMessageListener(
+                    this, "AndroidBridge", setOf("https://$host"),
+                    WebViewCompat.WebMessageListener { _, message, origin, isMainFrame, _ ->
+                        bridge.onMessage(message.data, origin, isMainFrame)
+                    }
+                )
+            }
 
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(

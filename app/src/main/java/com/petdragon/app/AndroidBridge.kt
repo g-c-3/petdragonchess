@@ -2,21 +2,47 @@ package com.petdragon.app
 
 import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
 import android.view.WindowManager
-import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.File
+import java.net.URLDecoder
+import kotlin.concurrent.thread
 
-/** Methods callable from the page as window.AndroidBridge.* (see android-bridge.js). */
-class AndroidBridge(private val activity: MainActivity) {
+/**
+ * Native side of the page bridge (DECISIONS.md 25). The page posts one text message per call to
+ * window.AndroidBridge.postMessage: operation name, then its fields separated by newlines. Text fields
+ * are URI-encoded; a file's base64 payload is always the last field. Only the asset origin is served.
+ */
+class AndroidBridge(private val activity: MainActivity, private val host: String) {
 
-    @JavascriptInterface
-    fun saveFile(name: String, mime: String, base64: String) {
+    fun onMessage(data: String?, origin: Uri, isMainFrame: Boolean) {
+        if (data == null || !isMainFrame || origin.scheme != "https" || origin.host != host) return
+        if (data.length > MAX_MESSAGE) return
+        val op = data.substringBefore('\n')
+        when (op) {
+            "saveFile" -> fields(data, 4)?.let { f -> thread { saveFile(dec(f[1]), dec(f[2]), f[3]) } }
+            "shareFile" -> fields(data, 5)?.let { f -> thread { shareFile(dec(f[1]), dec(f[2]), dec(f[3]), f[4]) } }
+            "shareText" -> fields(data, 3)?.let { f -> shareText(dec(f[1]), dec(f[2])) }
+            "keepScreenOn" -> fields(data, 2)?.let { f -> keepScreenOn(f[1] == "1") }
+            "version" -> activity.runJs("window.pdVersion&&window.pdVersion(" + JSONObject.quote(activity.updater.version) + ")")
+            "checkUpdate" -> activity.updater.check()
+            "installUpdate" -> activity.updater.install()
+        }
+    }
+
+    private fun fields(data: String, count: Int): List<String>? =
+        data.split('\n', limit = count).takeIf { it.size == count }
+
+    private fun dec(s: String): String = URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
+
+    private fun saveFile(name: String, mime: String, base64: String) {
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val isImage = mime.startsWith("image/")
@@ -45,8 +71,7 @@ class AndroidBridge(private val activity: MainActivity) {
         }
     }
 
-    @JavascriptInterface
-    fun shareFile(name: String, mime: String, base64: String, text: String) {
+    private fun shareFile(name: String, mime: String, text: String, base64: String) {
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
@@ -66,8 +91,7 @@ class AndroidBridge(private val activity: MainActivity) {
         }
     }
 
-    @JavascriptInterface
-    fun shareText(title: String, text: String) {
+    private fun shareText(title: String, text: String) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
@@ -76,24 +100,18 @@ class AndroidBridge(private val activity: MainActivity) {
         activity.runOnUiThread { activity.startActivity(Intent.createChooser(send, null)) }
     }
 
-    @JavascriptInterface
-    fun keepScreenOn(on: Boolean) {
+    private fun keepScreenOn(on: Boolean) {
         activity.runOnUiThread {
             if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
     }
 
-    @JavascriptInterface
-    fun appVersion(): String = activity.updater.version
-
-    @JavascriptInterface
-    fun checkUpdate() = activity.updater.check()
-
-    @JavascriptInterface
-    fun installUpdate() = activity.updater.install()
-
     private fun toast(msg: String) {
         activity.runOnUiThread { Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
+    }
+
+    private companion object {
+        const val MAX_MESSAGE = 64 * 1024 * 1024
     }
 }
