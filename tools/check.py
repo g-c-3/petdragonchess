@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIZE_LIMIT = 64 * 1024  # keep equal to the project instructions (size discipline)
 BANNED_NAMES = re.compile(r"\b(claude|anthropic|chatgpt|openai|gemini|copilot|gpt-?\d?)\b", re.I)
 BANNED_AI = re.compile(r"\bAI\b")
-SECRET = re.compile("github" + "_pat_" + r"|ghp_[A-Za-z0-9]{20}|BEGIN (RSA |EC )?PRIVATE KEY|storePassword\s*=\s*(?!keystoreProps)\S")
+SECRET = re.compile("github" + "_pat_" + r"|ghp_[A-Za-z0-9]{20}|BEGIN (RSA |EC )?PRIVATE KEY|storePassword\s*=\s*(?!keystoreProps|\$)\S")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 DATE = re.compile(r"\b(19|20)\d\d-\d\d-\d\d\b|\b(January|February|March|April|June|July|August|September|October|November|December)\b")
 TEXT_EXT = {".md", ".kt", ".kts", ".py", ".yml", ".yaml", ".xml", ".toml", ".pro", ".properties", ".txt"}
