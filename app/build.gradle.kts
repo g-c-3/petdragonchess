@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 // Version comes from CI (run number, see DECISIONS.md 11); the defaults are for local sync only.
@@ -18,7 +17,11 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.petdragon.app"
-    compileSdk = 36
+    compileSdk {
+        version = release(36) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.petdragon.app"
