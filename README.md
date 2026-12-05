@@ -6,3 +6,4 @@ A system WebView loads the game from the app's own assets; a small bridge adds f
 - Build: GitHub Actions (`build-android`), APK from the run's artifacts.
 - Page and engine files: `python3 tools/sync_web.py --index <web/index.html> --pkg <dir>`.
 - Licence: GPL-3.0, like the engine.
+- Emoji: Twemoji 14.0.2 by Twitter and contributors, bundled; code MIT, graphics CC-BY 4.0 (licence files in `app/src/main/assets/twemoji/`).

@@ -21,6 +21,9 @@ FONTS = [("Playfair Display", "playfair-display-latin-400-normal", 400),
          ("DM Sans", "dm-sans-latin-400-normal", 400),
          ("DM Sans", "dm-sans-latin-500-normal", 500)]
 H2C = '<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>'
+TW_SCRIPT = ('<script src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/twemoji.min.js" '
+             'crossorigin="anonymous"></script>')
+TW_BASE = "base: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/'"
 LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
 
 
@@ -44,6 +47,8 @@ def main() -> None:
     src = patch(src, FONT_IMPORT, faces, 1)
     src = patch(src, H2C, '<script src="lib/html2canvas.min.js"></script>', 1)
     src = patch(src, LOGO, "logo.png", 2)
+    src = patch(src, TW_SCRIPT, '<script src="lib/twemoji.min.js"></script>', 1)
+    src = patch(src, TW_BASE, "base: 'twemoji/'", 1)
     src = patch(src, "</script>\n<style>\n  @font-face",
                 '</script>\n<script src="android-bridge.js"></script>\n<style>\n  @font-face', 1)
     (ASSETS / "index.html").write_text(src, encoding="utf8")

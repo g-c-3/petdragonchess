@@ -3016,14 +3016,14 @@
      image, not looked up in a system font. A MutationObserver keeps re-running
      it on anything the game injects later (difficulty badges, endgame
      messages, picker swatches, etc.) so new emoji never slip through. -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/twemoji.min.js" crossorigin="anonymous"></script>
+<script src="lib/twemoji.min.js"></script>
 <style>
   img.emoji { height: 1em; width: 1em; margin: 0 0.05em; vertical-align: -0.12em; display: inline-block; }
 </style>
 <script>
 (function () {
   if (!window.twemoji) return; // CDN unreachable — page still works, just falls back to raw emoji text
-  const twOpts = { base: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/', folder: 'svg', ext: '.svg' };
+  const twOpts = { base: 'twemoji/', folder: 'svg', ext: '.svg' };
   const runTwemoji = (node) => { try { twemoji.parse(node, twOpts); } catch (e) {} };
 
   document.addEventListener('DOMContentLoaded', () => {
