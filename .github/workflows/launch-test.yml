@@ -33,7 +33,7 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleSideloadDebug
 
       - name: Enable KVM
         run: |
@@ -49,4 +49,4 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: python3 tools/launch_test.py app/build/outputs/apk/debug/*.apk
+          script: python3 tools/launch_test.py app/build/outputs/apk/sideload/debug/*.apk

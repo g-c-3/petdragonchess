@@ -31,7 +31,7 @@ class AndroidBridge(private val activity: MainActivity, private val host: String
             "shareFile" -> fields(data, 5)?.let { f -> thread { shareFile(dec(f[1]), dec(f[2]), dec(f[3]), f[4]) } }
             "shareText" -> fields(data, 3)?.let { f -> shareText(dec(f[1]), dec(f[2])) }
             "keepScreenOn" -> fields(data, 2)?.let { f -> keepScreenOn(f[1] == "1") }
-            "version" -> activity.runJs("window.pdVersion&&window.pdVersion(" + JSONObject.quote(activity.updater.version) + ")")
+            "version" -> activity.runJs("window.pdVersion&&window.pdVersion(" + JSONObject.quote(activity.updater.version) + "," + activity.updater.enabled + ")")
             "checkUpdate" -> activity.updater.check()
             "installUpdate" -> activity.updater.install()
         }

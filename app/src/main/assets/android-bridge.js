@@ -99,8 +99,9 @@
   // 4) Update card: the header title opens it (replaces the page's reload action, DECISIONS.md 22).
   {
     (function () {
-      var card, btn, msg, bar, fill, ver, avail = null, working = false, version = '';
-      window.pdVersion = function (v) { version = v; if (ver) ver.textContent = 'v' + v; };
+      var card, btn, msg, bar, fill, ver, avail = null, working = false, version = '', updatesOn = false;
+      function markLogo() { var l = document.querySelector('span.logo'); if (l && updatesOn) l.title = 'Update'; }
+      window.pdVersion = function (v, on) { version = v; updatesOn = !!on; markLogo(); if (ver) ver.textContent = 'v' + v; };
       B.version();
       var GHOST = 'background:transparent;border:1px solid var(--border);color:var(--text-muted);';
 
@@ -175,16 +176,13 @@
 
       document.addEventListener('click', function (e) {
         var t = e.target;
-        if (t && t.closest && t.closest('span.logo')) {
+        if (updatesOn && t && t.closest && t.closest('span.logo')) {
           e.preventDefault();
           e.stopPropagation();
           open();
         }
       }, true);
-      document.addEventListener('DOMContentLoaded', function () {
-        var l = document.querySelector('span.logo');
-        if (l) l.title = 'Update';
-      });
+      document.addEventListener('DOMContentLoaded', markLogo);
     })();
   }
 })();

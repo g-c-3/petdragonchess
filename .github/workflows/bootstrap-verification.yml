@@ -26,12 +26,12 @@ jobs:
         run: |
           chmod +x gradlew
           rm -f gradle/verification-metadata.xml
-          ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease
+          ./gradlew --no-daemon --write-verification-metadata sha256 assembleDebug assembleRelease bundlePlayRelease
           test -s gradle/verification-metadata.xml
           ls -l gradle/verification-metadata.xml
 
       - name: Build with verification on
-        run: ./gradlew --no-daemon assembleDebug assembleRelease
+        run: ./gradlew --no-daemon assembleDebug assembleRelease bundlePlayRelease
 
       - name: Commit the file
         run: |

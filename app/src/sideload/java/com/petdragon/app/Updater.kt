@@ -22,6 +22,9 @@ class Updater(private val activity: MainActivity) {
 
     val version: String = readVersion()
 
+    /** The page shows the Update card only when this is true. */
+    val enabled = true
+
     @Volatile private var latest: Release? = null
     @Volatile private var busy = false
 

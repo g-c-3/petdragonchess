@@ -29,6 +29,17 @@ android {
         versionName = appVersionName
     }
 
+    // sideload: GitHub release APK with the in-app update. play: Play bundle, no update, no network
+    // permission (DECISIONS.md 34). The Play version code is the sideload one plus 1.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("sideload") { dimension = "distribution" }
+        create("play") {
+            dimension = "distribution"
+            versionCode = appVersionCode + 1
+        }
+    }
+
     signingConfigs {
         if (keystoreProps.containsKey("storeFile")) {
             create("release") {

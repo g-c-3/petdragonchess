@@ -74,34 +74,34 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug \
+          ./gradlew --no-daemon assembleSideloadDebug \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PappVersionCode=${{ steps.ver.outputs.code }}
 
       - name: Debug APK size
-        run: ls -l app/build/outputs/apk/debug/*.apk
+        run: ls -l app/build/outputs/apk/sideload/debug/*.apk
 
       - uses: actions/upload-artifact@v7
         with:
           name: PetDragon-${{ steps.ver.outputs.name }}-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/sideload/debug/*.apk
           retention-days: 14
 
       - name: Build release APK (R8)
         run: |
-          ./gradlew --no-daemon assembleRelease \
+          ./gradlew --no-daemon assembleSideloadRelease \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PappVersionCode=${{ steps.ver.outputs.code }}
 
       - name: Release APK size
-        run: ls -l app/build/outputs/apk/release/*.apk
+        run: ls -l app/build/outputs/apk/sideload/release/*.apk
 
       - name: Unsigned release artifact
         if: steps.sign.outputs.signed != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: PetDragon-${{ steps.ver.outputs.name }}-release-unsigned
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/sideload/release/*.apk
           retention-days: 14
 
       - name: Publish signed release
@@ -111,7 +111,7 @@ jobs:
           VER: ${{ steps.ver.outputs.name }}
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          SRC=$(ls app/build/outputs/apk/release/*.apk)
+          SRC=$(ls app/build/outputs/apk/sideload/release/*.apk)
           OUT="PetDragon-$VER.apk"
           cp "$SRC" "$OUT"
           "$APKSIGNER" verify --print-certs "$OUT" > certs.txt
@@ -126,3 +126,18 @@ jobs:
           } > notes.md
           gh release create "v$VER" "$OUT" --title "Pet Dragon $VER" --notes-file notes.md --target "$GITHUB_SHA"
           ls -l "$OUT"
+
+      # Play bundle (DECISIONS.md 34): built every run so the Play variant cannot rot; never published.
+      # It is signed like the sideload release here, so it is not an upload file for Play.
+      - name: Build Play bundle
+        run: |
+          ./gradlew --no-daemon bundlePlayRelease \
+            -PappVersionName=${{ steps.ver.outputs.name }} \
+            -PappVersionCode=${{ steps.ver.outputs.code }}
+          ls -l app/build/outputs/bundle/playRelease/*.aab
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PetDragon-${{ steps.ver.outputs.name }}-play-bundle-check
+          path: app/build/outputs/bundle/playRelease/*.aab
+          retention-days: 14
