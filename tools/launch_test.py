@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Launch test on a running emulator (DECISIONS.md 33).
 
-Installs the debug APK, opens the game, starts a game as Black and waits for the bot's first
+Installs a debug APK (sideload or play), checks its permissions, opens the game, starts a game as Black and waits for the bot's first
 move. Results go to the log and to workflow annotations (readable through the API).
-Exit 0 only when the page loaded and the engine answered.
+Exit 0 only when the permissions match the variant, the page loaded and the engine answered.
+Usage: launch_test.py sideload|play <apk>
 """
 import re
 import subprocess
@@ -13,6 +14,8 @@ import xml.etree.ElementTree as ET
 
 APP = "com.petdragon.app"
 ACTIVITY = APP + "/.MainActivity"
+NETWORK = "android.permission.INTERNET"
+INSTALL = "android.permission.REQUEST_INSTALL_PACKAGES"
 PAGE_TIMEOUT = 90
 ENGINE_TIMEOUT = 60
 MOVE = re.compile(r"\b(O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x?[a-h]?[1-8])[+#]?\b")
@@ -81,9 +84,24 @@ def fail(title, nodes):
     sys.exit(1)
 
 
+def check_permissions(variant):
+    """Sideload asks for network and install permissions (decision 22); play asks for none (decision 34)."""
+    info = adb("shell", "dumpsys", "package", APP)
+    block = info.split("requested permissions:")[1].split("install permissions:")[0] if "requested permissions:" in info else ""
+    asked = sorted({l.strip().split(":")[0] for l in block.splitlines() if l.strip().startswith("android.permission.")})
+    note("notice", "permissions " + variant, " ".join(asked) or "(none)")
+    has = {NETWORK, INSTALL} & set(asked)
+    want = {NETWORK, INSTALL} if variant == "sideload" else set()
+    if has != want:
+        note("error", "permissions wrong for " + variant, "network or install permission mismatch")
+        sys.exit(1)
+
+
 def main():
-    apk = sys.argv[1]
-    adb("install", "-r", apk)
+    variant, apk = sys.argv[1], sys.argv[2]
+    adb("uninstall", APP, check=False)
+    adb("install", apk)
+    check_permissions(variant)
     adb("logcat", "-c", check=False)
     out = adb("shell", "am", "start", "-W", "-n", ACTIVITY)
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
@@ -92,7 +110,7 @@ def main():
     hit, nodes = wait_for("Start Game", PAGE_TIMEOUT)
     if not hit:
         fail("page did not show the New Game card", nodes)
-    note("notice", "page loaded", "New Game card found")
+    note("notice", "page loaded " + variant, "New Game card found")
 
     black = find(nodes, "Black")
     if black:
@@ -117,7 +135,7 @@ def main():
 
     if not new_moves:
         fail("bot did not answer (engine panel seen: %s)" % seen_engine, nodes)
-    note("notice", "engine answered", "New move labels: %s" % " | ".join(sorted(new_moves))[:800])
+    note("notice", "engine answered " + variant, "New move labels: %s" % " | ".join(sorted(new_moves))[:800])
     print("launch test passed")
 
 
