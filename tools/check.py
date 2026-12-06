@@ -3,12 +3,14 @@
 
 Errors fail the run (exit 1); warnings are fixed or explained. Never part of the APK.
 """
-import argparse, pathlib, re, sys
+import argparse, hashlib, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIZE_LIMIT = 64 * 1024  # keep equal to the project instructions (size discipline)
 BANNED_NAMES = re.compile(r"\b(claude|anthropic|chatgpt|openai|gemini|copilot|gpt-?\d?)\b", re.I)
 BANNED_AI = re.compile(r"\bAI\b")
+# the complete GPL-3.0 text as GitHub's licence list gives it (DECISIONS.md 35)
+LICENSE_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 SECRET = re.compile("github" + "_pat_" + r"|ghp_[A-Za-z0-9]{20}|BEGIN (RSA |EC )?PRIVATE KEY|storePassword\s*=\s*(?!keystoreProps|\$)\S")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 DATE = re.compile(r"\b(19|20)\d\d-\d\d-\d\d\b|\b(January|February|March|April|June|July|August|September|October|November|December)\b")
@@ -79,6 +81,9 @@ def main() -> None:
     ap.add_argument("--docs", required=True)
     a = ap.parse_args()
     d = pathlib.Path(a.docs)
+    lic = ROOT / "LICENSE"
+    if not lic.is_file() or hashlib.sha256(lic.read_bytes()).hexdigest() != LICENSE_SHA256:
+        errors.append("LICENSE: not the complete GPL-3.0 text")
     scan(ROOT, "app", wording=True)
     scan(d, "docs", wording=True)
     docs(d)
