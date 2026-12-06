@@ -1,0 +1,7 @@
+{
+  "name": "challenger-proto",
+  "private": true,
+  "description": "Headless test of the Challenger mutation pipeline. Not part of the APK.",
+  "license": "GPL-3.0",
+  "dependencies": { "stockfish": "19.0.1", "chess.js": "1.4.0" }
+}
