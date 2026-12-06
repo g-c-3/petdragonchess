@@ -1,0 +1,28 @@
+/* App-only look changes on top of the engine's page (DECISIONS.md 36). Loaded last in the page head. */
+
+/* Playback buttons: amber instead of blue; the emoji images are recoloured by hue shift. */
+.nav-btn { border-color: rgba(245,166,35,.35); background: rgba(245,166,35,.08); }
+.nav-btn:hover { background: rgba(245,166,35,.16); border-color: rgba(245,166,35,.55); }
+.nav-btn img.emoji { filter: hue-rotate(185deg) saturate(1.3); }
+.nav-btn.nav-playpause { background: rgba(245,166,35,.18); border-color: rgba(245,166,35,.6); }
+.nav-btn.nav-playpause:hover { background: rgba(245,166,35,.28); border-color: rgba(245,166,35,.8); }
+
+/* Start Game: white play triangle instead of the blue emoji, soft gradient and glow. */
+.setup-start-btn {
+  background: linear-gradient(180deg, #f0566f, #e94560);
+  box-shadow: 0 4px 14px rgba(233,69,96,.45), inset 0 1px 0 rgba(255,255,255,.25);
+}
+.setup-start-btn:hover { background: linear-gradient(180deg, #e84a64, #d63a52); }
+.setup-start-btn .play-ico {
+  display: inline-block; width: 0; height: 0; margin-right: .6em; vertical-align: -1px;
+  border-left: .7em solid #fff; border-top: .45em solid transparent; border-bottom: .45em solid transparent;
+}
+
+@media (max-width: 768px) and (orientation: portrait) {
+  /* Column pinned to the top: no re-centring when the move list grows. */
+  .main { justify-content: flex-start; }
+  /* Tool buttons and the Level badge spread from edge to edge. */
+  .header-sub { justify-content: space-between; }
+  /* Resign confirmation centred between the title and New Game. */
+  #resign-confirm.show { flex: 1; justify-content: center; margin: 0; }
+}

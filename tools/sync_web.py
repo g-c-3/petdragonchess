@@ -29,6 +29,9 @@ TW_BASE = "base: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/'"
 SHARE_STRIP = "`▶  Play at: ${gameUrl}`"
 SHARE_TEXT = "Play at: ${gameUrl}`;"
 SHARE_PAYLOAD = "text: `Play at: ${gameUrl}`"
+START_BTN = '<button class="setup-start-btn" onclick="setupStart()">\u25b6 Start Game</button>'
+# App-only look changes live in assets/app-overrides.css, linked last in the head (DECISIONS.md 36).
+HEAD_END = "</head>"
 LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
 
 
@@ -59,6 +62,9 @@ def main() -> None:
     src = patch(src, SHARE_PAYLOAD, "text: 'Download Pet Dragon Chess'", 1)
     src = patch(src, "</script>\n<style>\n  @font-face",
                 '</script>\n<script src="android-bridge.js"></script>\n<style>\n  @font-face', 1)
+    src = patch(src, START_BTN,
+                '<button class="setup-start-btn" onclick="setupStart()"><span class="play-ico"></span>Start Game</button>', 1)
+    src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n</head>', 1)
     (ASSETS / "index.html").write_text(src, encoding="utf8")
 
     pkg = ASSETS / "pkg"
