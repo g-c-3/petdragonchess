@@ -60,11 +60,25 @@ def find(nodes, word):
     return (exact or part or [None])[0]
 
 
+def dismiss_system_dialog(nodes):
+    """The emulator is slow; Android may show an isn't-responding dialog over the app. Tap Wait."""
+    if any("isn't responding" in n[0].lower() for n in nodes):
+        wait = find(nodes, "Wait")
+        if wait:
+            tap(wait[1])
+            note("warning", "system dialog dismissed", "isn't-responding dialog, tapped Wait")
+            return True
+    return False
+
+
 def wait_for(word, timeout):
     end = time.time() + timeout
     nodes = []
     while time.time() < end:
         nodes = dump()
+        if dismiss_system_dialog(nodes):
+            time.sleep(2)
+            continue
         hit = find(nodes, word)
         if hit:
             return hit, nodes
@@ -102,6 +116,7 @@ def main():
     adb("uninstall", APP, check=False)
     adb("install", apk)
     check_permissions(variant)
+    time.sleep(5)
     adb("logcat", "-c", check=False)
     out = adb("shell", "am", "start", "-W", "-n", ACTIVITY)
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
@@ -126,6 +141,8 @@ def main():
     while time.time() < end:
         time.sleep(2)
         nodes = dump()
+        if dismiss_system_dialog(nodes):
+            continue
         labels = {n[0] for n in nodes}
         if any("thinking" in l.lower() or l.strip().lower() == "ready" for l in labels):
             seen_engine = True
