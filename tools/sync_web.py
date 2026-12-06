@@ -64,6 +64,18 @@ def main() -> None:
                 '</script>\n<script src="android-bridge.js"></script>\n<style>\n  @font-face', 1)
     src = patch(src, START_BTN,
                 '<button class="setup-start-btn" onclick="setupStart()"><span class="play-ico"></span>Start Game</button>', 1)
+    # Hardest tier thinks 6 s, every other level 3 s, for both sides (DECISIONS.md 38).
+    src = patch(src, "const ENGINE_MOVE_TIME_MS = 3000;\n",
+                "const ENGINE_MOVE_TIME_MS = 3000;\nconst HARDEST_MOVE_TIME_MS = 6000;  // Hardest tier only (DECISIONS.md 38)\n"
+                "function _moveTimeFor(p) { return p && p.tier === 4 ? HARDEST_MOVE_TIME_MS : ENGINE_MOVE_TIME_MS; }\n", 1)
+    src = patch(src, "  engineMoveTime = ENGINE_MOVE_TIME_MS; // fixed", "  engineMoveTime = _moveTimeFor(preset); // fixed", 1)
+    src = patch(src, "    engineMoveTime   = ENGINE_MOVE_TIME_MS;\n", "    engineMoveTime   = _moveTimeFor(preset);\n", 1)
+    src = patch(src, "  playerEngineSkillLevel = preset.skill;\n  playerEngineMoveTime   = ENGINE_MOVE_TIME_MS;",
+                "  playerEngineSkillLevel = preset.skill;\n  playerEngineMoveTime   = _moveTimeFor(preset);", 1)
+    src = patch(src, "    playerEngineSkillLevel = preset.skill;\n    playerEngineMoveTime   = ENGINE_MOVE_TIME_MS;",
+                "    playerEngineSkillLevel = preset.skill;\n    playerEngineMoveTime   = _moveTimeFor(preset);", 1)
+    src = patch(src, "const budget = Math.max(1, engineMoveTime);",
+                "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n</head>', 1)
     (ASSETS / "index.html").write_text(src, encoding="utf8")
 

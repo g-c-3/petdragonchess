@@ -3295,6 +3295,8 @@ let blunderChance = 0;
 // applies for that skill. This constant is just a generous outer cap so a
 // search can't hang forever, not a per-difficulty throttle.
 const ENGINE_MOVE_TIME_MS = 3000;
+const HARDEST_MOVE_TIME_MS = 6000;  // Hardest tier only (DECISIONS.md 38)
+function _moveTimeFor(p) { return p && p.tier === 4 ? HARDEST_MOVE_TIME_MS : ENGINE_MOVE_TIME_MS; }
 let engineMoveTime = ENGINE_MOVE_TIME_MS;  // ms think-time given to Pet Dragon per move
 let engineSkillLevel = 9;  // Pet Dragon's Skill Level (0-20, 20 = full strength)
 
@@ -3546,7 +3548,7 @@ function _startEvalThinkingAnimation(turn) {
 
   const { diff: baseDiff, sideToMoveMobility } = _computeEvalDiff(customBoard, turn);
   const startTime = performance.now();
-  const budget = Math.max(1, engineMoveTime);
+  const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);
   const MAX_AMPLITUDE = 180; // centipawn-ish units at the very start of the think
 
   _evalThinkInterval = setInterval(() => {
@@ -5018,14 +5020,14 @@ function setupStart() {
   // Apply chosen settings
   const preset = DIFFICULTY_PRESETS[selectedDifficulty];
   blunderChance = preset.blunder;
-  engineMoveTime = ENGINE_MOVE_TIME_MS; // fixed for all difficulties — skill alone drives strength/timing
+  engineMoveTime = _moveTimeFor(preset); // fixed for all difficulties — skill alone drives strength/timing
   engineSkillLevel = preset.skill;  // Pet Dragon's own Skill Level (0-20)
   // Game Rigger: reset the player's-side (autoplay) level to mirror the
   // engine's side by default at the start of every game — any rigging from
   // a previous game never carries over.
   riggerPlayerDifficulty = selectedDifficulty;
   playerEngineSkillLevel = preset.skill;
-  playerEngineMoveTime   = ENGINE_MOVE_TIME_MS;
+  playerEngineMoveTime   = _moveTimeFor(preset);
   playerColor = setupColor === 'white' ? 'w' : 'b';
   boardFlipped = playerColor === 'b';
 
@@ -5147,7 +5149,7 @@ function _riggerPickLevel(side, level) {
     const _changed = level !== selectedDifficulty;
     selectedDifficulty = level;
     engineSkillLevel = preset.skill;
-    engineMoveTime   = ENGINE_MOVE_TIME_MS;
+    engineMoveTime   = _moveTimeFor(preset);
     blunderChance    = preset.blunder;
     const badge = document.getElementById('difficulty-badge');
     if (badge) badge.textContent = 'Level: ' + preset.emoji + ' ' + preset.name;
@@ -5158,7 +5160,7 @@ function _riggerPickLevel(side, level) {
     const _changed = level !== riggerPlayerDifficulty;
     riggerPlayerDifficulty = level;
     playerEngineSkillLevel = preset.skill;
-    playerEngineMoveTime   = ENGINE_MOVE_TIME_MS;
+    playerEngineMoveTime   = _moveTimeFor(preset);
     if (_changed) _logNote('Skill level changed mid-game — Player-side AI (AI-assist/Autoplay): now ' + _skillLabel(level));
   }
   _riggerRenderPicker(side, level);
