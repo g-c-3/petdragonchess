@@ -1,0 +1,4 @@
+Stockfish.js 19.0.1 (lite, single-threaded) by Nathan Rugg, a WebAssembly build of Stockfish by the Stockfish developers.
+Licence: GPL-3.0 (the full text is the LICENSE file in the app repository root).
+Source: https://github.com/nmrugg/stockfish.js (tag v19.0.1) and https://github.com/official-stockfish/Stockfish
+Used unchanged by the Challenger Chess page (DECISIONS.md 39).

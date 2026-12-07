@@ -3,8 +3,9 @@
 
 Usage: sync_web.py --index <engine web/index.html> --pkg <dir with pet_dragon.js and pet_dragon_bg.wasm>
 
-Writes app/src/main/assets/index.html (patched copy) and assets/pkg/. Every patch asserts the exact number of
-matches, so a changed page fails loudly instead of shipping half patched.
+Writes app/src/main/assets/index.html (patched copy), challenger.html (the same page with Stockfish and the standard
+start position, DECISIONS.md 39) and assets/pkg/. Every patch asserts the exact number of matches, so a changed page
+fails loudly instead of shipping half patched.
 """
 import argparse, pathlib, shutil, sys
 
@@ -34,12 +35,27 @@ START_BTN = '<button class="setup-start-btn" onclick="setupStart()">\u25b6 Start
 HEAD_END = "</head>"
 LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
 
+# Challenger Chess page (DECISIONS.md 39): the page above, search worker swapped for Stockfish, standard start.
+CH_SCRIPT_AT = "<script>\n  const _dragonPkgUrl"
+CH_SPAWN = "  function _spawnDragonWorker() {"
+CH_CHAOS = "function generateChaosFen() {"
+CH_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+
 
 def patch(src: str, old: str, new: str, count: int) -> str:
     found = src.count(old)
     if found != count:
         sys.exit(f"patch target found {found} times, expected {count}: {old[:70]}")
     return src.replace(old, new)
+
+
+def challenger_page(src: str) -> str:
+    src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n' + CH_SCRIPT_AT, 1)
+    src = patch(src, CH_SPAWN, "  function _spawnDragonWorker() { return window.challengerSpawnEngine(); }\n"
+                "  function _pdWorkerUnused() {", 1)
+    src = patch(src, CH_CHAOS, f"function generateChaosFen() {{ return '{CH_START_FEN}'; }}\n"
+                "function _chaosFenUnused() {", 1)
+    return src
 
 
 def main() -> None:
@@ -78,6 +94,7 @@ def main() -> None:
                 "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n</head>', 1)
     (ASSETS / "index.html").write_text(src, encoding="utf8")
+    (ASSETS / "challenger.html").write_text(challenger_page(src), encoding="utf8")
 
     pkg = ASSETS / "pkg"
     pkg.mkdir(parents=True, exist_ok=True)
