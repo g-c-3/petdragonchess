@@ -5,9 +5,15 @@ Usage: sync_web.py --index <engine web/index.html> --pkg <dir with pet_dragon.js
 
 Writes app/src/main/assets/index.html (patched copy), challenger.html (the same page with Stockfish and the standard
 start position, DECISIONS.md 39) and assets/pkg/. Every patch asserts the exact number of matches, so a changed page
-fails loudly instead of shipping half patched.
+fails loudly instead of shipping half patched. The written pages are minified last (whitespace and comments only, no
+renaming; DECISIONS.md 48). Needs the pip packages rjsmin and rcssmin; build-time only, not part of the APK.
 """
-import argparse, pathlib, shutil, sys
+import argparse, pathlib, re, shutil, sys
+
+try:
+    import rjsmin, rcssmin
+except ImportError:
+    sys.exit("sync_web.py needs: pip install rjsmin rcssmin")
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "app/src/main/assets"
@@ -47,6 +53,24 @@ def patch(src: str, old: str, new: str, count: int) -> str:
     if found != count:
         sys.exit(f"patch target found {found} times, expected {count}: {old[:70]}")
     return src.replace(old, new)
+
+
+NOTICE = re.compile(r"^([ \t]*)//([^\n]*(?:[Cc]opyright|[Ll]icen[sc]e)[^\n]*)$", re.M)
+
+
+def minify_page(src: str) -> str:
+    """Strip whitespace and comments in inline scripts and styles; copyright and licence comments stay."""
+    def js(m):
+        attrs, body = m.group(1), m.group(2)
+        if "src=" in attrs or not body.strip():
+            return m.group(0)
+        body = NOTICE.sub(lambda n: "/*!" + n.group(2) + " */", body)
+        return "<script" + attrs + ">" + rjsmin.jsmin(body, keep_bang_comments=True) + "</script>"
+    out = re.sub(r"<script([^>]*)>(.*?)</script>", js, src, flags=re.S)
+    out = re.sub(r"<style([^>]*)>(.*?)</style>",
+                 lambda m: "<style" + m.group(1) + ">" + rcssmin.cssmin(m.group(2)) + "</style>", out, flags=re.S)
+    assert "Copyright (c) 2026 Gokul Chandar" in out and "Copyrighted to Gokul Chandar" in out, "notice lost"
+    return out
 
 
 def challenger_page(src: str) -> str:
@@ -93,8 +117,8 @@ def main() -> None:
     src = patch(src, "const budget = Math.max(1, engineMoveTime);",
                 "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n</head>', 1)
-    (ASSETS / "index.html").write_text(src, encoding="utf8")
-    (ASSETS / "challenger.html").write_text(challenger_page(src), encoding="utf8")
+    (ASSETS / "index.html").write_text(minify_page(src), encoding="utf8")
+    (ASSETS / "challenger.html").write_text(minify_page(challenger_page(src)), encoding="utf8")
 
     pkg = ASSETS / "pkg"
     pkg.mkdir(parents=True, exist_ok=True)

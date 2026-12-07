@@ -1,5 +1,5 @@
 chess.js 1.4.0, BSD-2-Clause. Source: https://github.com/jhlywa/chess.js (npm package chess.js, version 1.4.0).
-Used by the Challenger Chess mutation core (DECISIONS.md 39). Only change: the contact address was removed from the copyright line (project rule: no e-mail address in any file).
+Used by the Challenger Chess mutation core (DECISIONS.md 39). Changes: the contact address was removed from the copyright line (project rule: no e-mail address in any file) and whitespace and comments were removed (DECISIONS.md 48).
 
 Copyright (c) 2025, Jeff Hlywa
 All rights reserved.
