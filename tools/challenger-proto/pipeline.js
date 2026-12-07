@@ -71,6 +71,9 @@ async function runEvent(fenBefore, seed, idx, engine, opts = {}) {
 
   const baseInCheck = new (require('chess.js').Chess)(fenBefore).inCheck();
   stats.baseInCheck = baseInCheck;
+  const bias = opts.state ? opts.state.bias : 0;
+  const pref = !!(CONFIG.ALT_FAIR && opts.state && Math.abs(bias) >= CONFIG.ALT_MIN_CP);
+  const wantSign = bias > 0 ? -1 : 1;
   const cache = new Map();
   const E0 = await engine.evalWhite(fenBefore, CONFIG.FILTER_DEPTH); stats.evals++;
   const evalCand = async (c, depth = CONFIG.FILTER_DEPTH) => {
@@ -100,6 +103,8 @@ async function runEvent(fenBefore, seed, idx, engine, opts = {}) {
     }
     if (!pool.length) continue;
     for (let tier = 0; tier <= 2 && !over; tier++) {
+     const passes = (tier === 0 && pref) ? [true, false] : [false];
+     for (const needPref of passes) {
       for (const c of pool) {
         if (tier < 2) {
           if (c._soft === undefined) c._soft = M.softValidate(c.b, st.full, baseInCheck) || null;
@@ -112,8 +117,11 @@ async function runEvent(fenBefore, seed, idx, engine, opts = {}) {
           if (c._hang === undefined) c._hang = M.hangs(c._fen);
           if (c._hang) { if (tier === 0) rej('fair:hang'); continue; }
         }
+        if (needPref && !((c._e.e - E0.e) * wantSign >= 0)) continue;
+        stats.prefActive = pref; stats.prefHonored = needPref; stats.signed = c._e.mate ? 0 : c._e.e - E0.e;
         return finish(c, tier, kind);
       }
+     }
     }
     if (over) break;
   }

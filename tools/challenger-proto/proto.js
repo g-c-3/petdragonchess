@@ -66,6 +66,7 @@ function synthPosition(rng, n) {
     const mrng = M.makeRng(seed, 0, 'play'), grng = M.makeRng(seed, 0, 'gap');
     let g = new Chess();
     let gap = drawGap(grng), counter = 0, warned = false, idxInGame = 0, full = 0;
+    const state = { bias: 0 };
     while (!g.isGameOver() && full < 90 && rows.length < TARGET_SELF) {
       const moves = g.moves({ verbose: true });
       let m;
@@ -84,7 +85,8 @@ function synthPosition(rng, n) {
       if (counter === gap) {
         if (!warned) warnErrors.push('no warning before event');
         const fenBefore = g.fen();
-        const r = await runEvent(fenBefore, seed, idxInGame++, eng, { budgetMs: BUDGET });
+        const r = await runEvent(fenBefore, seed, idxInGame++, eng, { budgetMs: BUDGET, state });
+        state.bias += (r.stats.signed || 0); r.stats.biasAfter = Math.abs(state.bias);
         r.stats.source = USE_ENG ? 'eng' : 'self'; r.stats.gap = gap;
         if (!r.fenAfter) { failures.push({ fenBefore, stats: r.stats }); break; }
         const bad = independentCheck(r.fenAfter);

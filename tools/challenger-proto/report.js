@@ -22,6 +22,10 @@ for (const [name, set] of [['self-play', self], ['synthetic', syn]]) {
 }
 p(`Events over the 2000 ms budget: ${rows.filter((r) => r.ms > 2000).length}`);
 p(`Events where White was already in check before the event: ${rows.filter((r) => r.baseInCheck).length} (${pct(rows.filter((r) => r.baseInCheck).length, rows.length)})`);
+const ba = rows.filter((r) => r.biasAfter !== undefined).map((r) => r.biasAfter);
+const pa = rows.filter((r) => r.prefActive);
+p(`Running balance after each event (cp, absolute, self-play): median ${q(ba, 0.5)}, p90 ${q(ba, 0.9)}, p99 ${q(ba, 0.99)}, mean ${avg(ba).toFixed(0)}`);
+p(`Take-turns preference active in ${pa.length} events; honoured in ${pct(pa.filter((r) => r.prefHonored).length, pa.length)}`);
 const ms = rows.map((r) => r.ms), ev = rows.map((r) => r.evals);
 p(`Time per event (desktop sandbox, 1 core): avg ${avg(ms).toFixed(0)} ms, p95 ${q(ms, 0.95)} ms, max ${Math.max(...ms)} ms; engine evals per event avg ${avg(ev).toFixed(1)}`);
 p('Event mix per band (final kind) and Add availability:');

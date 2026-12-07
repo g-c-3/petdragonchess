@@ -17,10 +17,13 @@ const CONFIG = {
   PIECE_WEIGHTS: { p: 0.35, n: 0.20, b: 0.20, r: 0.20, q: 0.05 },
   FILTER_DEPTH: 8,
   MAX_CANDIDATES: 25,
-  RELAX_TIER_LIMITS_CP: [80, 150, 250],
+  RELAX_TIER_LIMITS_CP: [120, 150, 250],
   FILTER_TIME_BUDGET_MS: 2000,
   REJECT_SIDE_TO_MOVE_IN_CHECK: true,
   HANGING_GAIN_CP: 250,
+  ALT_FAIR: false,
+  ALT_MIN_CP: 20,
+  CHECK_RULE: 'only_if_new',
 };
 Object.assign(CONFIG, JSON.parse(process.env.CFG || '{}'));
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 };
