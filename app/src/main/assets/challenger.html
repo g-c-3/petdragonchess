@@ -492,6 +492,7 @@ mo.observe(document.body,{childList:true,subtree:true,characterData:true});});mo
           synchronously, in the correct order, like indexOG's engine bridge. -->
 <script src="challenger-engine.js"></script>
 <script src="challenger-position.js"></script>
+<script type="module" src="challenger-loop.js"></script>
 <script>const _dragonPkgUrl=new URL('./pkg/pet_dragon.js',document.baseURI).href;window.petDragonReadyPromise=import(_dragonPkgUrl).then(async(mod)=>{await mod.default();window.PetDragon={engine_name:mod.engine_name,engine_version:mod.engine_version,new_game:mod.new_game,legal_moves_from_fen:mod.legal_moves_from_fen,};});const _dragonWorkerSrc=`
 let ready = false;
 let _searchFromFenWithEval = null;
