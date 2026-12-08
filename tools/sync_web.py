@@ -76,6 +76,7 @@ def minify_page(src: str) -> str:
 def challenger_page(src: str) -> str:
     src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
                 '<script src="challenger-position.js"></script>\n'
+                '<script defer src="challenger-screen.js"></script>\n'
                 '<script type="module" src="challenger-loop.js"></script>\n' + CH_SCRIPT_AT, 1)
     src = patch(src, CH_SPAWN, "  function _spawnDragonWorker() { return window.challengerSpawnEngine(); }\n"
                 "  function _pdWorkerUnused() {", 1)

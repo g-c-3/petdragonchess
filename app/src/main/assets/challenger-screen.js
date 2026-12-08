@@ -1,0 +1,75 @@
+// Challenger signals on the game screen (DECISIONS.md 52). Challenger page only.
+(() => {
+  const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+  const css = document.createElement('style');
+  css.textContent = `
+    #ch-note{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);
+      z-index:50;padding:.6rem 1rem;border-radius:12px;background:#1b1430;color:#fff;border:1px solid #f5c542;
+      font-weight:700;font-size:.9rem;white-space:nowrap;pointer-events:none}
+    #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
+    .ch-line{padding:.2rem .5rem;color:#f5c542;font-size:.8rem}
+    .ch-pulse{animation:ch-pulse .8s ease-in-out 3}
+    @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}
+    #nav-first,#nav-prev,#nav-next,#nav-last{opacity:.35!important;pointer-events:none}`;
+  document.head.appendChild(css);
+
+  let history = null, lines = [], timer = 0;
+  function note(text) {
+    let el = document.getElementById('ch-note');
+    if (!el) { el = document.createElement('div'); el.id = 'ch-note'; document.body.appendChild(el); }
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { el.hidden = true; }, 3500);
+  }
+
+  // The page redraws the board on every move and tap, so the light is put back.
+  let lit = [];
+  function light() {
+    for (const sq of lit) document.querySelector(`#board [data-sq="${sq}"]`)?.classList.add('ch-lit');
+  }
+  const pageRenderBoard = window.renderBoard;
+  window.renderBoard = function (...args) {
+    const out = pageRenderBoard.apply(this, args);
+    light();
+    return out;
+  };
+
+  const pageUpdateMoveList = window.updateMoveList;
+  window.updateMoveList = function (...args) {
+    const out = pageUpdateMoveList.apply(this, args);
+    if (history !== moveHistory) return out;
+    const list = document.getElementById('move-list');
+    const pairs = [...list.querySelectorAll('.move-pair')];
+    for (const l of lines) {
+      const line = document.createElement('div');
+      line.className = 'ch-line';
+      line.textContent = l.text;
+      list.insertBefore(line, pairs[Math.ceil(l.at / 2)] || null);
+    }
+    list.scrollTop = list.scrollHeight;
+    return out;
+  };
+
+  addEventListener('challenger', ({ detail }) => {
+    if (history !== moveHistory) { history = moveHistory; lines = []; }
+    if (detail.type === 'warn') {
+      note('⚡ Mutation after next move');
+      const panel = document.getElementById('status-text').closest('.panel-card');
+      panel.classList.remove('ch-pulse');
+      void panel.offsetWidth;
+      panel.classList.add('ch-pulse');
+      return;
+    }
+    const { kind, types } = detail.event;
+    const names = types.map(t => NAMES[t.toLowerCase()] || t);
+    const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
+      : `Swapped: ${names.join(' and ')}`);
+    note(text);
+    lines.push({ at: moveHistory.length, text });
+    window.updateMoveList();
+    lit = detail.changed;
+    light();
+    setTimeout(() => { lit = []; window.renderBoard(); }, 3500);
+  });
+})();

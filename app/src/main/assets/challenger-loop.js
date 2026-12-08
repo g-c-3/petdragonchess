@@ -6,6 +6,21 @@ let engine = null;
 let game = null;
 let key = null;      // the page's moveHistory array: a new array means a new game
 let pending = null;  // the running check after a Black move
+let warned = false;  // the next check makes an event
+
+// The page's setEngineStatus shows fixed texts only, and sets "Thinking..." again after a move:
+// "Mutating..." is held until the check ends.
+let holding = false;
+const pageSetEngineStatus = window.setEngineStatus;
+window.setEngineStatus = function (...args) {
+  const out = pageSetEngineStatus.apply(this, args);
+  if (holding) document.getElementById('status-text').textContent = 'Mutating...';
+  return out;
+};
+function mutating() {
+  holding = true;
+  setEngineStatus('thinking');
+}
 
 const pageCheckGameOver = window.checkGameOver;
 const pageEngineMove = window.engineMove;
@@ -17,6 +32,7 @@ window.checkGameOver = function (...args) {
     engineThinking = true; // blocks input until the check is done
     pending = afterBlack(moveHistory).finally(() => {
       pending = null;
+      holding = false;
       if (!autoPlayEnabled && customTurn === playerColor) engineThinking = false;
     });
   }
@@ -32,12 +48,15 @@ async function afterBlack(history) {
   if (key !== history) {
     key = history;
     engine = engine || createEvalEngine();
+    warned = false;
     game = new ChallengerGame(String(Date.now()) + Math.random(), engine);
   }
   const current = game;
   const fen = boardStateToFen(customBoard, 'w').split(' ').slice(0, 3)
     .concat('-', halfMoveClock, fullmoveNumber).join(' ');
   let result;
+  const pause = warned ? new Promise(r => setTimeout(r, 1200)) : null;
+  if (warned) mutating();
   try {
     result = await current.afterBlackMove(fen);
   } catch (error) {
@@ -47,19 +66,24 @@ async function afterBlack(history) {
       await new Promise(r => setTimeout(r, 1000));
       engine.terminate();
       engine = createEvalEngine();
-      setEngineStatus('thinking', 'Mutating...');
+      mutating();
       result = await current.retry(fen, engine).catch(() => null);
     }
   }
+  await pause;
+  holding = false;
   if (!result || history !== moveHistory || customGameOver) return;
-  if (result.type === 'warn') tell({ type: 'warn' });
-  if (result.type !== 'event') return;
-  setEngineStatus('thinking', 'Mutating...');
+  warned = result.type === 'warn';
+  if (warned) tell({ type: 'warn' });
+  if (result.type !== 'event') { setEngineStatus('ready'); return; }
+  const squares = () => Array.from(customBoard, p => p ? p.color + p.type : '');
+  const before = squares();
   challengerLoadPosition(result.fen);
+  const changed = squares().flatMap((v, i) => v === before[i] ? [] : ['abcdefgh'[i % 8] + (8 - (i >> 3))]);
   customInCheck = isInCheck(customBoard, customTurn);
   renderBoard();
   updatePlayerBars();
   pageCheckGameOver();
   setEngineStatus('ready');
-  tell({ type: 'event', event: result.event, fen: result.fen });
+  tell({ type: 'event', event: result.event, changed });
 }
