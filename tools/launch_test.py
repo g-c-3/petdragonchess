@@ -132,7 +132,12 @@ def main():
         tap(black[1])
         time.sleep(1)
     before = {n[0] for n in dump()}
+    now = find(dump(), "Start Game")
+    note("notice", "start tap " + variant, "tapped %s; button now at %s" % (hit[1], now[1] if now else "not listed"))
     tap(hit[1])
+    time.sleep(2)
+    card = find(dump(), "CHOOSE YOUR SIDE") is not None
+    note("notice", "after start tap " + variant, "New Game card still listed: %s" % card)
 
     end = time.time() + ENGINE_TIMEOUT
     seen_engine = False
