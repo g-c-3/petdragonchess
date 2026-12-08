@@ -1,15 +1,12 @@
-// Mode screens before the New Game setup, and the Stockfish name in Challenger (DECISIONS.md 54).
+// Mode screens before the New Game setup, and the Stockfish name in Challenger (DECISIONS.md 54, 55).
+// A card only changes the choice; the engine is swapped when Start Game is tapped. No page is loaded.
 (() => {
-  const challenger = location.pathname.endsWith('challenger.html');
   const root = document.documentElement;
-  const direct = location.hash === '#setup'; // arrived from the other page's mode cards
-  if (direct) {
-    history.replaceState(null, '', location.pathname);
-    root.classList.add('ch-cover'); // plain screen until the card and icons are drawn
-  }
   const css = document.createElement('style');
   css.textContent = `
-    html.ch-cover{background:#1a1a2e}html.ch-cover body{visibility:hidden}
+    .ch-card,.ch-info,.ch-chosen button{-webkit-tap-highlight-color:transparent}
+    .ch-pick,.setup-modal:not(.ch-picking)>.setup-step,.ch-chosen{animation:ch-fade .18s ease-out}
+    @keyframes ch-fade{from{opacity:0}}
     #setup-overlay .setup-modal:not(.ch-ready){visibility:hidden}
     .setup-modal.ch-picking>:not(h2):not(:first-child):not(.ch-pick){display:none!important}
     .setup-modal:not(.ch-picking)>.ch-pick{display:none}
@@ -26,28 +23,30 @@
   root.appendChild(css);
 
   const MODES = [
-    ['challenger.html', 'Stockfish', 'Challenger Mode',
+    [true, 'Stockfish', 'Challenger Mode',
       'Standard chess against Stockfish with mutations: every few moves, pieces on both sides are added, removed or swapped. A warning comes one move ahead.'],
-    ['index.html', 'Pet Dragon', 'Chaos Mode',
+    [false, 'Pet Dragon', 'Chaos Mode',
       'Every game starts from one of 2,162,160 positions. The king stays home; the other pieces are placed at random on the first two ranks, mirrored for both sides.'],
   ];
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || '', type: 'button' });
 
   // The page names its opponent "Pet Dragon".
   function rename() {
+    const [from, to] = window.chMode ? ['Pet Dragon', 'Stockfish'] : ['Stockfish', 'Pet Dragon'];
     const name = document.getElementById('engine-name');
-    if (name) name.textContent = 'Stockfish';
+    if (name) name.textContent = to;
     document.querySelectorAll('.logo').forEach(logo => logo.childNodes.forEach(n => {
-      if (n.textContent.includes('Pet Dragon')) n.textContent = n.textContent.replace('Pet Dragon', 'Stockfish');
+      if (n.textContent.includes(from)) n.textContent = n.textContent.replace(from, to);
     }));
   }
 
   addEventListener('DOMContentLoaded', () => {
     const modal = document.querySelector('#setup-overlay .setup-modal');
-    if (!modal) { root.classList.remove('ch-cover'); return; }
-    const here = challenger ? MODES[0] : MODES[1];
+    if (!modal) return;
+    let challenger = false; // the choice on the cards
+    const label = el('span', '');
     const pick = el('div', 'ch-pick');
-    for (const [page, title, mode, about] of MODES) {
+    for (const [value, title, mode, about] of MODES) {
       const row = el('div', 'ch-row');
       const card = el('button', 'ch-card', title);
       card.appendChild(el('small', '', mode));
@@ -56,8 +55,9 @@
       const text = el('p', 'ch-about', about);
       text.hidden = true;
       card.onclick = () => {
-        if (page === here[0]) modal.classList.remove('ch-picking');
-        else { root.classList.add('ch-cover'); location.replace(page + '#setup'); }
+        challenger = value;
+        label.textContent = `${title} · ${mode}`;
+        modal.classList.remove('ch-picking');
       };
       info.onclick = () => { text.hidden = !text.hidden; };
       row.append(card, info);
@@ -66,20 +66,18 @@
     const chosen = el('div', 'ch-chosen');
     const back = el('button', '', '‹ Mode');
     back.onclick = () => modal.classList.add('ch-picking');
-    chosen.append(el('span', '', `${here[1]} · ${here[2]}`), back);
-    const side = document.getElementById('setup-btn-white').closest('.setup-step');
-    side.before(chosen);
+    chosen.append(label, back);
+    document.getElementById('setup-btn-white').closest('.setup-step').before(chosen);
     modal.appendChild(pick);
-    if (!direct) modal.classList.add('ch-picking');
-    modal.classList.add('ch-ready');
-    // The next New Game starts at the mode cards again.
-    modal.querySelector('.setup-start-btn').addEventListener('click',
-      () => setTimeout(() => modal.classList.add('ch-picking'), 700));
-    if (challenger) {
-      const pageNames = window._updateBarNames;
-      window._updateBarNames = function (...args) { const out = pageNames.apply(this, args); rename(); return out; };
-      rename();
-    }
+    modal.classList.add('ch-picking', 'ch-ready');
+    const start = modal.querySelector('.setup-start-btn');
+    // Capture on the card: runs before the page's own Start Game handler.
+    modal.addEventListener('click', e => {
+      if (!start.contains(e.target)) return;
+      window.pdSetChallenger(challenger);
+      setTimeout(() => modal.classList.add('ch-picking'), 700);
+    }, true);
+    const pageNames = window._updateBarNames;
+    window._updateBarNames = function (...args) { const out = pageNames.apply(this, args); rename(); return out; };
   });
-  addEventListener('load', () => setTimeout(() => root.classList.remove('ch-cover'), 700));
 })();
