@@ -122,6 +122,21 @@ def main():
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
     note("notice", "emulator launch", "am start: %s (emulator timing, not a phone measurement)" % times)
 
+    play(variant)
+    # Challenger page (DECISIONS.md 52): fresh start, switch mode on the card, same check.
+    adb("shell", "pm", "clear", APP)
+    adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+    mode, nodes = wait_for("Challenger", PAGE_TIMEOUT)
+    if not mode:
+        fail("Mode choice not shown", nodes)
+    tap(mode[1])
+    time.sleep(5)
+    play(variant + " challenger")
+    print("launch test passed")
+
+
+def play(variant):
+    """Start a game as Black from the New Game card and wait for the bot's first move."""
     hit, nodes = wait_for("Start Game", PAGE_TIMEOUT)
     if not hit:
         fail("page did not show the New Game card", nodes)
@@ -158,7 +173,6 @@ def main():
     if not new_moves:
         fail("bot did not answer (engine panel seen: %s)" % seen_engine, nodes)
     note("notice", "engine answered " + variant, "New move labels: %s" % " | ".join(sorted(new_moves))[:800])
-    print("launch test passed")
 
 
 if __name__ == "__main__":

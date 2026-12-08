@@ -119,7 +119,8 @@ def main() -> None:
                 "    playerEngineSkillLevel = preset.skill;\n    playerEngineMoveTime   = _moveTimeFor(preset);", 1)
     src = patch(src, "const budget = Math.max(1, engineMoveTime);",
                 "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
-    src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n</head>', 1)
+    src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
+                '<script defer src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(src), encoding="utf8")
     (ASSETS / "challenger.html").write_text(minify_page(challenger_page(src)), encoding="utf8")
 
