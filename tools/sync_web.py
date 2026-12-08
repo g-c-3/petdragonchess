@@ -85,6 +85,24 @@ def challenger_page(src: str) -> str:
     return src
 
 
+def one_page(src: str) -> str:
+    """index.html swaps engine and opening in place (DECISIONS.md 55)."""
+    src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n' + CH_SCRIPT_AT, 1)
+    src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();", 1)
+    src = patch(src, CH_CHAOS, CH_CHAOS + f"\n  if (window.chMode) return '{CH_START_FEN}';", 1)
+    ready = "  _dragon = _spawnDragonWorker();\n  window.petDragonWorkerReadyPromise = _dragon.readyPromise;\n"
+    src = patch(src, ready, ready +
+                "  window.pdSetChallenger = function (on) {\n"
+                "    if (!!window.chMode === on) return;\n"
+                "    window.chMode = on;\n"
+                "    _dragon.pending.forEach(p => p.reject(new Error('mode changed')));\n"
+                "    _dragon.worker.terminate();\n"
+                "    _dragon = _spawnDragonWorker();\n"
+                "    window.petDragonWorkerReadyPromise = _dragon.readyPromise;\n"
+                "  };\n", 1)
+    return src
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", required=True)
@@ -121,7 +139,7 @@ def main() -> None:
                 "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
                 '<script src="challenger-mode.js"></script>\n</head>', 1)
-    (ASSETS / "index.html").write_text(minify_page(src), encoding="utf8")
+    (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")
     (ASSETS / "challenger.html").write_text(minify_page(challenger_page(src)), encoding="utf8")
 
     pkg = ASSETS / "pkg"
