@@ -122,11 +122,15 @@ def main():
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
     note("notice", "emulator launch", "am start: %s (emulator timing, not a phone measurement)" % times)
 
+    card, nodes = wait_for("Chaos Mode", PAGE_TIMEOUT)
+    if not card:
+        fail("Mode cards not shown", nodes)
+    tap(card[1])
     play(variant)
     # Challenger page (DECISIONS.md 52): fresh start, switch mode on the card, same check.
     adb("shell", "pm", "clear", APP)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    mode, nodes = wait_for("Challenger", PAGE_TIMEOUT)
+    mode, nodes = wait_for("Challenger Mode", PAGE_TIMEOUT)
     if not mode:
         fail("Mode choice not shown", nodes)
     tap(mode[1])
