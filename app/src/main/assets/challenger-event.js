@@ -1,6 +1,6 @@
 // Challenger Chess scheduler and chooser as a browser module (DECISIONS.md 39, 49). Same logic as the scheduler in
-// tools/challenger-proto/proto.js and the tier walk of pipeline.js, without the engine filter: milestone 4 plugs it in
-// through opts.accept and opts.fallback. No page, engine or storage access.
+// tools/challenger-proto/proto.js and the tier walk of pipeline.js, the engine filter
+// (challenger-filter.js) plugs in through opts.accept, opts.prefer and opts.fallback. No page, engine or storage access.
 import { Chess } from './lib/chess.js';
 import * as M from './challenger-mutate.js';
 
@@ -34,7 +34,8 @@ export class Scheduler {
 /**
  * One event for a position (White to move, after Black's move). Never skips while a hard-valid candidate exists.
  * Kinds are tried in the rolled order; within a kind tier 0 and 1 need the soft rules, tier 2 only the hard rules.
- * opts.accept(candidate, tier) -> boolean (default: accept) is the fairness filter of milestone 4.
+ * opts.accept(candidate, tier) -> boolean (default: accept) is the fairness filter.
+ * opts.prefer(candidate) -> boolean (optional) is tried first in tier 0.
  * opts.fallback(hardValidCandidates) -> candidate (default: the first) picks the tier 3 candidate.
  * Returns {fenAfter, event, stats}; fenAfter is null only when no event is possible.
  */
@@ -76,13 +77,15 @@ export async function chooseEvent(fenBefore, seed, idx, opts = {}) {
     }
     if (!pool.length) continue;
     for (let tier = 0; tier <= 2 && !over; tier++) {
-      for (const c of pool) {
+      // Tier 0 with a preference: first only preferred candidates, then any.
+      for (const needPref of tier === 0 && opts.prefer ? [true, false] : [false]) for (const c of pool) {
         if (tier < 2) {
           if (c._soft === undefined) c._soft = M.softValidate(c.b, st.full, baseInCheck) || null;
           if (c._soft) { if (tier === 0) rej('soft:' + c._soft); continue; }
         }
         if (Date.now() - t0 > budget) { over = true; break; }
         if (!(await accept(c, tier))) continue;
+        if (needPref && !opts.prefer(c)) continue;
         return finish(c, tier);
       }
     }
