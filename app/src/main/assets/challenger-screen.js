@@ -3,24 +3,29 @@
   const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
   const css = document.createElement('style');
   css.textContent = `
-    #ch-note{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);
-      z-index:50;padding:.6rem 1rem;border-radius:12px;background:#1b1430;color:#fff;border:1px solid #f5c542;
-      font-weight:700;font-size:.9rem;white-space:nowrap;pointer-events:none}
+    #ch-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;box-sizing:border-box;
+      max-width:92%;width:max-content;padding:.5rem .9rem;border-radius:999px;background:rgba(27,20,48,.88);color:#fff;
+      border:1px solid #f5c542;font-weight:700;font-size:.85rem;text-align:center;pointer-events:none;
+      animation:ch-in .25s ease-out}
+    #ch-note[hidden]{display:none}
+    @keyframes ch-in{from{opacity:0}}
     #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
     .ch-line{padding:.2rem .5rem;color:#f5c542;font-size:.8rem}
     .ch-pulse{animation:ch-pulse .8s ease-in-out 3}
-    @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}
-    #nav-first,#nav-prev,#nav-next,#nav-last{opacity:.35!important;pointer-events:none}`;
+    @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}`;
   document.head.appendChild(css);
 
   let history = null, lines = [], timer = 0;
   function note(text) {
     let el = document.getElementById('ch-note');
-    if (!el) { el = document.createElement('div'); el.id = 'ch-note'; document.body.appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'ch-note'; const board = document.getElementById('board');
+      board.parentElement.style.position = 'relative';
+      board.parentElement.appendChild(el);
+    }
     el.textContent = text;
     el.hidden = false;
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; }, 3500);
+    timer = setTimeout(() => { el.hidden = true; }, 2200);
   }
 
   // The page redraws the board on every move and tap, so the light is put back.

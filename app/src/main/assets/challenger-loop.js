@@ -78,9 +78,15 @@ async function afterBlack(history) {
   if (result.type !== 'event') { setEngineStatus('ready'); return; }
   const squares = () => Array.from(customBoard, p => p ? p.color + p.type : '');
   const before = squares();
+  if (viewIndex !== -1) navLast(); // leave replay before the board changes
   challengerLoadPosition(result.fen);
   const changed = squares().flatMap((v, i) => v === before[i] ? [] : ['abcdefgh'[i % 8] + (8 - (i >> 3))]);
   customInCheck = isInCheck(customBoard, customTurn);
+  // Replay and the history buttons show this move with the changed board (DECISIONS.md 54).
+  const last = boardSnapshots.length - 1;
+  boardSnapshots[last] = customBoard.map(p => p ? Object.assign({}, p) : null);
+  snapshotMoves[last] = null;
+  snapshotChecks[last] = { inCheck: customInCheck, turn: customTurn };
   renderBoard();
   updatePlayerBars();
   pageCheckGameOver();
