@@ -1,0 +1,55 @@
+// Challenger Chess game loop (DECISIONS.md 51): when an event is due, which one, and the take-turns balance.
+// One instance per game. No page or storage access; the caller owns the board and the opponent.
+import { Chess } from './lib/chess.js';
+import { CONFIG } from './challenger-mutate.js';
+import { Scheduler, chooseEvent } from './challenger-event.js';
+import { createFilter } from './challenger-filter.js';
+
+export class ChallengerGame {
+  // seed: any string, fixes the schedule and the candidates. engine: evalWhite(fen, depth).
+  constructor(seed, engine) {
+    this.seed = seed;
+    this.engine = engine;
+    this.scheduler = new Scheduler(seed);
+    this.events = 0;
+    this.bias = 0; // running signed shift of this game's events, centipawns, White's side
+  }
+
+  /**
+   * Call after every Black move with the position (White to move).
+   * Returns {type: 'none'} | {type: 'warn'} | {type: 'event', fen, event, stats} | {type: 'over'}.
+   * After an 'event' the caller continues from `fen` and starts its repetition history again.
+   */
+  async afterBlackMove(fen) {
+    if (new Chess(fen).isGameOver()) return { type: 'over' };
+    const due = this.scheduler.afterBlackMove();
+    if (due !== 'event') return { type: due };
+    try {
+      return await this.runEvent(fen);
+    } finally {
+      this.scheduler.eventDone();
+    }
+  }
+
+  async runEvent(fen) {
+    const t0 = Date.now();
+    const filter = await createFilter(fen, this.engine, { takeTurns: true, bias: this.bias });
+    let picked = null;
+    const res = await chooseEvent(fen, this.seed, ++this.events, {
+      // the base evaluation counts against the event's time budget
+      budgetMs: Math.max(1, CONFIG.FILTER_TIME_BUDGET_MS - (Date.now() - t0)),
+      prefer: filter.prefer,
+      accept: async (c, tier) => {
+        const ok = await filter.accept(c, tier);
+        if (ok) picked = c; // the chooser returns the last accepted candidate
+        return ok;
+      },
+      fallback: async (all) => (picked = await filter.fallback(all)),
+    });
+    if (!res.fenAfter) return { type: 'none' };
+    const shift = await filter.result(picked);
+    this.bias += shift.signed;
+    res.stats.ms = Date.now() - t0;
+    return { type: 'event', fen: res.fenAfter, event: res.event, stats: { ...res.stats, ...shift, bias: this.bias } };
+  }
+}
