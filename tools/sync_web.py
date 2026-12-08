@@ -87,7 +87,10 @@ def challenger_page(src: str) -> str:
 
 def one_page(src: str) -> str:
     """index.html swaps engine and opening in place (DECISIONS.md 55)."""
-    src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n' + CH_SCRIPT_AT, 1)
+    src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
+                '<script src="challenger-position.js"></script>\n'
+                '<script defer src="challenger-screen.js"></script>\n'
+                '<script type="module" src="challenger-loop.js"></script>\n' + CH_SCRIPT_AT, 1)
     src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();", 1)
     src = patch(src, CH_CHAOS, CH_CHAOS + f"\n  if (window.chMode) return '{CH_START_FEN}';", 1)
     ready = "  _dragon = _spawnDragonWorker();\n  window.petDragonWorkerReadyPromise = _dragon.readyPromise;\n"

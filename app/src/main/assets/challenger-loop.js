@@ -26,9 +26,12 @@ const pageCheckGameOver = window.checkGameOver;
 const pageEngineMove = window.engineMove;
 const tell = detail => window.dispatchEvent(new CustomEvent('challenger', { detail }));
 
+// On the main page the loop acts only in Challenger Mode (DECISIONS.md 55).
+const active = () => window.chMode || location.pathname.endsWith('challenger.html');
+
 window.checkGameOver = function (...args) {
   const out = pageCheckGameOver.apply(this, args);
-  if (!pending && !customGameOver && customTurn === 'w' && moveHistory.length) {
+  if (active() && !pending && !customGameOver && customTurn === 'w' && moveHistory.length) {
     engineThinking = true; // blocks input until the check is done
     pending = afterBlack(moveHistory).finally(() => {
       pending = null;
