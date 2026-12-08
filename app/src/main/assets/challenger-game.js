@@ -24,18 +24,29 @@ export class ChallengerGame {
     if (new Chess(fen).isGameOver()) return { type: 'over' };
     const due = this.scheduler.afterBlackMove();
     if (due !== 'event') return { type: due };
-    try {
-      return await this.runEvent(fen);
-    } finally {
-      this.scheduler.eventDone();
-    }
+    return this.fire(fen);
+  }
+
+  /**
+   * An event that is due is never dropped: if fire() throws (engine error or timeout), the event stays pending.
+   * The caller starts a new engine and calls retry with the same position.
+   */
+  retry(fen, engine) {
+    this.engine = engine;
+    return this.fire(fen);
+  }
+
+  async fire(fen) {
+    const result = await this.runEvent(fen);
+    this.scheduler.eventDone();
+    return result;
   }
 
   async runEvent(fen) {
     const t0 = Date.now();
     const filter = await createFilter(fen, this.engine, { takeTurns: true, bias: this.bias });
     let picked = null;
-    const res = await chooseEvent(fen, this.seed, ++this.events, {
+    const res = await chooseEvent(fen, this.seed, this.events + 1, {
       // the base evaluation counts against the event's time budget
       budgetMs: Math.max(1, CONFIG.FILTER_TIME_BUDGET_MS - (Date.now() - t0)),
       prefer: filter.prefer,
@@ -48,6 +59,7 @@ export class ChallengerGame {
     });
     if (!res.fenAfter) return { type: 'none' };
     const shift = await filter.result(picked);
+    this.events++;
     this.bias += shift.signed;
     res.stats.ms = Date.now() - t0;
     return { type: 'event', fen: res.fenAfter, event: res.event, stats: { ...res.stats, ...shift, bias: this.bias } };

@@ -72,8 +72,10 @@ export function createEvalEngine(url = new URL('./stockfish/stockfish-19-lite-si
   sf.onmessage = (ev) => { if (onLine) onLine(String(ev.data)); };
   sf.onerror = (err) => { if (onError) onError(err); };
   const until = (cmds, done) => new Promise((resolve, reject) => {
-    onError = reject;
-    onLine = (line) => { const r = done(line); if (r !== undefined) { onLine = null; resolve(r); } };
+    // a silent engine counts as failed, so that the caller can start a new one
+    const timer = setTimeout(() => { onLine = null; reject(new Error('engine timeout')); }, 10000);
+    onError = (err) => { clearTimeout(timer); reject(err); };
+    onLine = (line) => { const r = done(line); if (r !== undefined) { clearTimeout(timer); onLine = null; resolve(r); } };
     cmds.forEach((c) => sf.postMessage(c));
   });
   const ready = until(['uci'], (l) => (l === 'uciok' ? true : undefined)).then(() =>

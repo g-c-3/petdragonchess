@@ -39,6 +39,17 @@ for (let g = first; g < first + games; g++) {
     warned = r.type === 'warn';
   }
 }
+// an engine error keeps the event, and the retry gives the same event
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const flat = { evalWhite: async () => ({ e: 0, mate: false }) };
+const broken = { evalWhite: async () => { throw new Error('down'); } };
+const until = async (g) => { let r; do r = await g.afterBlackMove(START); while (r.type !== 'event'); return r; };
+const wanted = await until(new ChallengerGame('err', flat));
+const hurt = new ChallengerGame('err', broken);
+let failed = false;
+try { await until(hurt); } catch (e) { failed = true; }
+const again = await hurt.retry(START, flat);
+if (!failed || again.type !== 'event' || again.fen !== wanted.fen || hurt.events !== 1) { bad++; console.log('FAIL retry'); }
 console.log(JSON.stringify({ events: times.length, tiers, times, balances, mates, bad }));
 engine.terminate();
 fs.rmSync(tmp, { recursive: true, force: true });
