@@ -46,6 +46,7 @@ CH_SCRIPT_AT = "<script>\n  const _dragonPkgUrl"
 CH_SPAWN = "  function _spawnDragonWorker() {"
 CH_CHAOS = "function generateChaosFen() {"
 CH_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+SHARE_MUT_DRAW = "  if (d.mutLines) {\n    ctx.textAlign = 'center';\n    ctx.textBaseline = 'middle';\n    d.mutLines.forEach((ln, i) => {\n      ctx.fillStyle = i === 0 ? '#f5c542' : 'rgba(200,200,220,0.75)';\n      ctx.font = `${i === 0 ? 'bold ' : ''}${(i === 0 ? 9 : 8) * S}px Arial, sans-serif`;\n      ctx.fillText(ln, W / 2, y + (i * 11 + 7) * S);\n    });\n    y += MUT_H;\n  }\n"
 
 
 def patch(src: str, old: str, new: str, count: int) -> str:
@@ -140,6 +141,15 @@ def main() -> None:
                 "    playerEngineSkillLevel = preset.skill;\n    playerEngineMoveTime   = _moveTimeFor(preset);", 1)
     src = patch(src, "const budget = Math.max(1, engineMoveTime);",
                 "const budget = Math.max(1, turn === playerColor ? playerEngineMoveTime : engineMoveTime);", 1)
+    # Share card (DECISIONS.md 60): Challenger games add the final position and a mutation summary through
+    # _shareData.boardLabel and .mutLines; other games leave both unset and look as before.
+    src = patch(src, "  const GAP       = 10 * S;\n",
+                "  const GAP       = 10 * S;\n  const MUT_H     = d.mutLines ? (d.mutLines.length * 11 + 6) * S : 0;\n", 1)
+    src = patch(src, "LABEL_H + BOARD_H + GAP + LINK_H + FOOTER_H + PAD;",
+                "LABEL_H + BOARD_H + GAP + LINK_H + FOOTER_H + PAD + MUT_H;", 1)
+    src = patch(src, "  y += STATS_H + GAP;\n", "  y += STATS_H + GAP;\n" + SHARE_MUT_DRAW, 1)
+    src = patch(src, "const labelText = 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';",
+                "const labelText = d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
                 '<script src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")

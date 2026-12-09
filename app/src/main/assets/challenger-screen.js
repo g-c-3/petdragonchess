@@ -173,11 +173,71 @@
       animate(detail.marks);
       return;
     }
-    lines.push({ at: moveHistory.length, text: short });
+    lines.push({ at: moveHistory.length, text: short, kind, names });
     window.updateMoveList();
     lit = litOf(detail.marks);
     light();
     animate(detail.marks);
     setTimeout(() => { lit = {}; if (viewIndex === -1) window.renderBoard(); }, 3500);
   });
+
+  // Share card (DECISIONS.md 60): the final position and a summary of the game's mutations.
+  const share = document.createElement('style');
+  share.textContent = `#share-mut{display:flex;flex-direction:column;gap:2px;padding:.45rem .6rem;border-radius:.6rem;
+    background:rgba(255,255,255,.05);border:1px solid rgba(245,197,66,.35)}
+    .ch-mut-head{font-weight:700;font-size:.8rem;color:#f5c542;text-align:center}
+    .ch-mut-list{font-size:.7rem;color:#c8c8dc;text-align:center}`;
+  document.head.appendChild(share);
+  const START_LABEL = 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';
+  function mutationLines() {
+    const own = history === moveHistory ? lines.filter(l => l.kind) : [];
+    if (!own.length) return ['⚡ No mutations this game'];
+    const n = own.length, count = k => own.filter(l => l.kind === k).length;
+    const parts = [['added', 'add'], ['removed', 'del'], ['swapped', 'swap']]
+      .map(([w, k]) => [count(k), w]).filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
+    const out = [`⚡ ${n} mutation${n === 1 ? '' : 's'}: ${parts.join(' · ')}`];
+    const items = own.map(l => l.kind === 'add' ? `Added ${l.names[0]}` : l.kind === 'del' ? `Removed ${l.names[0]}`
+      : `Swapped ${l.names.join(' and ')}`);
+    let line = '', used = 0;
+    for (const it of items) {
+      if (out.length > 4) break;
+      if (line && (line + ' · ' + it).length > 56) { out.push(line); line = ''; if (out.length > 4) break; }
+      line = line ? line + ' · ' + it : it;
+      used++;
+    }
+    if (out.length <= 4 && line) out.push(line);
+    if (used < items.length) out[out.length - 1] += ` · +${items.length - used} more`;
+    return out;
+  }
+  const pageCapture = window.captureShareData;
+  window.captureShareData = function (...args) {
+    const out = pageCapture.apply(this, args);
+    if (window.chMode && _shareData) {
+      _shareData.startBoard = customBoard.map(p => p ? { color: p.color, type: p.type } : null);
+      _shareData.boardLabel = 'THE GAME ENDED IN THIS POSITION';
+      _shareData.mutLines = mutationLines();
+    }
+    return out;
+  };
+  const pageShowShare = window.showShareCard;
+  window.showShareCard = function (...args) {
+    const out = pageShowShare.apply(this, args);
+    const label = document.querySelector('#share-modal .share-board-label');
+    const d = _shareData;
+    let box = document.getElementById('share-mut');
+    if (!d || !d.mutLines) {
+      if (label) label.textContent = START_LABEL;
+      if (box) box.remove();
+      return out;
+    }
+    if (label) label.textContent = d.boardLabel;
+    if (!box) { box = document.createElement('div'); box.id = 'share-mut'; document.getElementById('share-stat-row').after(box); }
+    box.replaceChildren(...d.mutLines.map((t, i) => {
+      const p = document.createElement('div');
+      p.className = i ? 'ch-mut-list' : 'ch-mut-head';
+      p.textContent = t;
+      return p;
+    }));
+    return out;
+  };
 })();
