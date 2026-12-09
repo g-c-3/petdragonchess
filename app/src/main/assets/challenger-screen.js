@@ -10,7 +10,7 @@
     #ch-note[hidden]{display:none}
     @keyframes ch-in{from{opacity:0}}
     #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
-    .ch-line{padding:.2rem .5rem;color:#f5c542;font-size:.8rem}
+    .ch-line .move-san,.ch-line .move-num{color:#f5c542;font-size:.8rem}
     .ch-pulse{animation:ch-pulse .8s ease-in-out 3}
     @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}`;
   document.head.appendChild(css);
@@ -48,8 +48,10 @@
     const pairs = [...list.querySelectorAll('.move-pair')];
     for (const l of lines) {
       const line = document.createElement('div');
-      line.className = 'ch-line';
-      line.textContent = l.text;
+      line.className = 'move-pair ch-line';
+      for (const [cls, text] of [['move-num', '⚡'], ['move-san', l.text], ['move-san', l.text]]) {
+        line.appendChild(Object.assign(document.createElement('span'), { className: cls, textContent: text }));
+      }
       list.insertBefore(line, pairs[Math.ceil(l.at / 2)] || null);
     }
     list.scrollTop = list.scrollHeight;
@@ -66,12 +68,14 @@
       panel.classList.add('ch-pulse');
       return;
     }
+    if (detail.type === 'side') { lit = detail.changed; light(); return; }
     const { kind, types } = detail.event;
     const names = types.map(t => NAMES[t.toLowerCase()] || t);
+    const short = kind === 'add' ? `+ ${names[0]}` : kind === 'del' ? `− ${names[0]}` : names.join(' ⇄ ');
     const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
       : `Swapped: ${names.join(' and ')}`);
     note(text);
-    lines.push({ at: moveHistory.length, text });
+    lines.push({ at: moveHistory.length, text: short });
     window.updateMoveList();
     lit = detail.changed;
     light();

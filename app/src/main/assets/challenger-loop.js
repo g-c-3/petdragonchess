@@ -79,20 +79,34 @@ async function afterBlack(history) {
   warned = result.type === 'warn';
   if (warned) tell({ type: 'warn' });
   if (result.type !== 'event') { setEngineStatus('ready'); return; }
-  const squares = () => Array.from(customBoard, p => p ? p.color + p.type : '');
-  const before = squares();
+  // A mutation is its own turn: White's change, then Black's (DECISIONS.md 56).
+  const copy = board => board.map(p => p ? Object.assign({}, p) : null);
+  const squares = board => Array.from(board, p => p ? p.color + p.type : '');
+  const before = copy(customBoard);
   if (viewIndex !== -1) navLast(); // leave replay before the board changes
+  const after = boardStateFromFen(result.fen);
+  const half = before.map((p, i) => (p && p.color === 'w') || (after[i] && after[i].color === 'w') ? copy([after[i]])[0] : p);
+  const diff = (a, b) => squares(b).flatMap((v, i) => v === squares(a)[i] ? [] : ['abcdefgh'[i % 8] + (8 - (i >> 3))]);
+  const step = board => {
+    boardSnapshots.push(copy(board));
+    snapshotMoves.push(null);
+    snapshotChecks.push({ inCheck: false, turn: 'w' });
+  };
+  customBoard = half;
+  lastMove = null;
+  renderBoard();
+  tell({ type: 'side', changed: diff(before, half) });
+  await new Promise(r => setTimeout(r, 900));
+  if (history !== moveHistory || customGameOver) return;
   challengerLoadPosition(result.fen);
-  const changed = squares().flatMap((v, i) => v === before[i] ? [] : ['abcdefgh'[i % 8] + (8 - (i >> 3))]);
   customInCheck = isInCheck(customBoard, customTurn);
-  // Replay and the history buttons show this move with the changed board (DECISIONS.md 54).
-  const last = boardSnapshots.length - 1;
-  boardSnapshots[last] = customBoard.map(p => p ? Object.assign({}, p) : null);
-  snapshotMoves[last] = null;
-  snapshotChecks[last] = { inCheck: customInCheck, turn: customTurn };
+  step(half);
+  step(customBoard);
+  snapshotChecks[snapshotChecks.length - 1] = { inCheck: customInCheck, turn: customTurn };
   renderBoard();
   updatePlayerBars();
+  updateNavButtons();
   pageCheckGameOver();
   setEngineStatus('ready');
-  tell({ type: 'event', event: result.event, changed });
+  tell({ type: 'event', event: result.event, changed: diff(half, customBoard) });
 }
