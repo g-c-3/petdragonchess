@@ -6,9 +6,9 @@
     #ch-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;box-sizing:border-box;
       max-width:92%;width:max-content;padding:.7rem 1.2rem;border-radius:999px;background:rgba(27,20,48,.9);color:#fff;
       border:2px solid #f5c542;font-weight:700;font-size:1.15rem;text-align:center;pointer-events:none;
-      box-shadow:0 4px 18px rgba(0,0,0,.5);animation:ch-in .25s ease-out}
-    #ch-note[hidden]{display:none}
-    @keyframes ch-in{from{opacity:0}}
+      box-shadow:0 4px 18px rgba(0,0,0,.5);opacity:0;visibility:hidden;
+      transition:opacity .5s ease-in-out,visibility 0s linear .5s}
+    #ch-note.ch-show{opacity:1;visibility:visible;transition:opacity .45s ease-in-out,visibility 0s}
     #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
     #board [data-sq].ch-lit-del::after{border-color:#ff4d5e}
     #board [data-sq].ch-lit-add::after{border-color:#3ddc84;box-shadow:inset 0 0 .9rem #3ddc84}
@@ -17,17 +17,19 @@
     @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}`;
   document.head.appendChild(css);
 
-  let history = null, lines = [], timer = 0;
-  function note(text, ms = 2200) {
+  let history = null, lines = [], timer = 0, steps = new Map();
+  // The caption fades in (.45 s), holds for ms, and fades out (.5 s).
+  function note(text, ms = 2250) {
     let el = document.getElementById('ch-note');
     if (!el) { el = document.createElement('div'); el.id = 'ch-note'; const board = document.getElementById('board');
       board.parentElement.style.position = 'relative';
       board.parentElement.appendChild(el);
     }
     el.textContent = text;
-    el.hidden = false;
+    void el.offsetWidth; // a new element starts from the faded state
+    el.classList.add('ch-show');
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; }, ms);
+    timer = setTimeout(() => { el.classList.remove('ch-show'); }, ms);
   }
 
   // The page redraws the board on every move and tap, so the light is put back.
@@ -103,6 +105,33 @@
     return out;
   };
 
+  // Replay: a mutation snapshot plays its animation again, and the autoplay waits for it (DECISIONS.md 59).
+  const clearLit = () => document.querySelectorAll('#board .ch-lit').forEach(e =>
+    e.classList.remove('ch-lit', 'ch-lit-del', 'ch-lit-add', 'ch-lit-swap'));
+  function tick() { // the page's own autoplay step
+    const next = viewIndex + 1;
+    if (next > snapCount()) { stopPlay(); returnToLive(); return; }
+    if (next === snapCount()) { showSnapshot(next); stopPlay(); returnToLive(); return; }
+    showSnapshot(next);
+  }
+  const pageShowSnapshot = window.showSnapshot;
+  window.showSnapshot = function (idx, ...args) {
+    const out = pageShowSnapshot.call(this, idx, ...args);
+    clearLit();
+    lit = {};
+    const step = history === moveHistory ? steps.get(idx) : null;
+    if (!step) return out;
+    lit = litOf(step.marks);
+    light();
+    animate(step.marks);
+    note(step.text, 3000);
+    if (isPlaying) {
+      clearInterval(playTimer);
+      playTimer = setTimeout(() => { playTimer = setInterval(tick, PLAY_INTERVAL); tick(); }, 1500);
+    }
+    return out;
+  };
+
   const pageUpdateMoveList = window.updateMoveList;
   window.updateMoveList = function (...args) {
     const out = pageUpdateMoveList.apply(this, args);
@@ -122,7 +151,7 @@
   };
 
   addEventListener('challenger', ({ detail }) => {
-    if (history !== moveHistory) { history = moveHistory; lines = []; }
+    if (history !== moveHistory) { history = moveHistory; lines = []; steps = new Map(); }
     if (detail.type === 'warn') {
       note('⚡ Mutation after next move');
       const panel = document.getElementById('status-text').closest('.panel-card');
@@ -136,8 +165,9 @@
     const short = kind === 'add' ? `+ ${names[0]}` : kind === 'del' ? `− ${names[0]}` : names.join(' ⇄ ');
     const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
       : `Swapped: ${names.join(' and ')}`);
+    steps.set(detail.snap, { marks: detail.marks, text });
     if (detail.type === 'side') {
-      note(text, 2 * 1500 + 300); // the large caption stays for both steps
+      note(text, 2 * 1500); // the large caption stays for both steps
       lit = litOf(detail.marks);
       light();
       animate(detail.marks);
@@ -148,6 +178,6 @@
     lit = litOf(detail.marks);
     light();
     animate(detail.marks);
-    setTimeout(() => { lit = {}; window.renderBoard(); }, 3500);
+    setTimeout(() => { lit = {}; if (viewIndex === -1) window.renderBoard(); }, 3500);
   });
 })();

@@ -30,7 +30,10 @@ window.startClockForColor = function (...args) {
   if (frozen) return undefined;
   return pageStartClock.apply(this, args);
 };
+let resumeTimer = 0;
+let extraFreeze = 0; // the warning caption's time, added to the wait before the clocks run again
 function freeze() {
+  clearTimeout(resumeTimer);
   if (frozen) return;
   frozen = true;
   stopClock();
@@ -40,7 +43,13 @@ function unfreeze() {
   frozen = false;
   if (clockEnabled && !customGameOver && viewIndex === -1) startClockForColor(customTurn);
 }
+function unfreezeAfter(ms) {
+  clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(unfreeze, ms);
+}
 const STEP = 1500; // one side's change: animation time (DECISIONS.md 57)
+const RESUME = 500; // extra wait after the last caption has faded, before the clocks run (DECISIONS.md 59)
+const WARN_FREEZE = 2750; // warning caption: fade in, hold, fade out
 
 const pageCheckGameOver = window.checkGameOver;
 const pageEngineMove = window.engineMove;
@@ -56,7 +65,8 @@ window.checkGameOver = function (...args) {
     pending = afterBlack(moveHistory).finally(() => {
       pending = null;
       holding = false;
-      unfreeze();
+      unfreezeAfter(RESUME + extraFreeze);
+      extraFreeze = 0;
       if (!autoPlayEnabled && customTurn === playerColor) engineThinking = false;
     });
   }
@@ -108,7 +118,7 @@ async function afterBlack(history) {
   holding = false;
   if (!result || history !== moveHistory || customGameOver) return;
   warned = result.type === 'warn';
-  if (warned) tell({ type: 'warn' });
+  if (warned) { freeze(); extraFreeze = WARN_FREEZE; tell({ type: 'warn' }); } // the clocks stand still while the warning shows
   if (result.type !== 'event') { setEngineStatus('ready'); return; }
   // A mutation is its own turn: White's change, then Black's (DECISIONS.md 56).
   const copy = board => board.map(p => p ? Object.assign({}, p) : null);
@@ -128,7 +138,8 @@ async function afterBlack(history) {
   customBoard = half;
   lastMove = null;
   renderBoard();
-  tell({ type: 'side', marks: diff(before, half), event: result.event });
+  const at = boardSnapshots.length; // index of the first mutation snapshot, for the replay
+  tell({ type: 'side', marks: diff(before, half), event: result.event, snap: at });
   await new Promise(r => setTimeout(r, STEP));
   if (history !== moveHistory || customGameOver) return;
   challengerLoadPosition(result.fen);
@@ -141,7 +152,7 @@ async function afterBlack(history) {
   updateNavButtons();
   pageCheckGameOver();
   logMutation(result.event, result.fen);
-  tell({ type: 'event', event: result.event, marks: diff(half, customBoard) });
+  tell({ type: 'event', event: result.event, marks: diff(half, customBoard), snap: at + 1 });
   await new Promise(r => setTimeout(r, STEP));
   setEngineStatus('ready');
 }
