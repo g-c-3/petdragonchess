@@ -60,23 +60,24 @@ def find(nodes, word):
     return (exact or part or [None])[0]
 
 
-DIALOG_TAPS = [0]
+DIALOG_TAPS = [0]  # isn't-responding dialogs seen in this run
 
 
 def dismiss_system_dialog(nodes):
-    """The emulator is slow; Android may show an isn't-responding dialog over the app. Tap Wait;
-    a dialog that survives three taps in a row is closed with Close app (DECISIONS.md 33)."""
-    if any("isn't responding" in n[0].lower() for n in nodes):
-        DIALOG_TAPS[0] += 1
-        close = find(nodes, "Close app") if DIALOG_TAPS[0] > 3 else None
-        target = close or find(nodes, "Wait")
-        if target:
-            tap(target[1])
-            note("warning", "system dialog dismissed", "isn't-responding dialog, tapped %s (tap %d)" % (target[0], DIALOG_TAPS[0]))
-            return True
+    """The emulator is slow; Android may show an isn't-responding dialog over the app. Tap Wait. A dialog
+    of the system launcher or the system UI is closed with Close app from its second sighting on, because
+    the restarted process stops the repeats; any other dialog is closed after three taps (DECISIONS.md 33)."""
+    if not any("isn't responding" in n[0].lower() for n in nodes):
         return False
-    DIALOG_TAPS[0] = 0
-    return False
+    DIALOG_TAPS[0] += 1
+    system = any(w in n[0].lower() for n in nodes for w in ("pixel launcher", "system ui"))
+    close = find(nodes, "Close app") if DIALOG_TAPS[0] > (1 if system else 3) else None
+    target = close or find(nodes, "Wait")
+    if not target:
+        return False
+    tap(target[1])
+    note("warning", "system dialog dismissed", "isn't-responding dialog, tapped %s (sighting %d)" % (target[0], DIALOG_TAPS[0]))
+    return True
 
 
 def wait_for(word, timeout):
