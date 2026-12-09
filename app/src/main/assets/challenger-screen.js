@@ -4,19 +4,21 @@
   const css = document.createElement('style');
   css.textContent = `
     #ch-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;box-sizing:border-box;
-      max-width:92%;width:max-content;padding:.5rem .9rem;border-radius:999px;background:rgba(27,20,48,.88);color:#fff;
-      border:1px solid #f5c542;font-weight:700;font-size:.85rem;text-align:center;pointer-events:none;
-      animation:ch-in .25s ease-out}
+      max-width:92%;width:max-content;padding:.7rem 1.2rem;border-radius:999px;background:rgba(27,20,48,.9);color:#fff;
+      border:2px solid #f5c542;font-weight:700;font-size:1.15rem;text-align:center;pointer-events:none;
+      box-shadow:0 4px 18px rgba(0,0,0,.5);animation:ch-in .25s ease-out}
     #ch-note[hidden]{display:none}
     @keyframes ch-in{from{opacity:0}}
     #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
+    #board [data-sq].ch-lit-del::after{border-color:#ff4d5e}
+    #board [data-sq].ch-lit-add::after{border-color:#3ddc84;box-shadow:inset 0 0 .9rem #3ddc84}
     .ch-line .move-san,.ch-line .move-num{color:#f5c542;font-size:.8rem}
     .ch-pulse{animation:ch-pulse .8s ease-in-out 3}
     @keyframes ch-pulse{50%{box-shadow:0 0 0 4px #f5c542}}`;
   document.head.appendChild(css);
 
   let history = null, lines = [], timer = 0;
-  function note(text) {
+  function note(text, ms = 2200) {
     let el = document.getElementById('ch-note');
     if (!el) { el = document.createElement('div'); el.id = 'ch-note'; const board = document.getElementById('board');
       board.parentElement.style.position = 'relative';
@@ -25,13 +27,74 @@
     el.textContent = text;
     el.hidden = false;
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; }, 2200);
+    timer = setTimeout(() => { el.hidden = true; }, ms);
   }
 
   // The page redraws the board on every move and tap, so the light is put back.
-  let lit = [];
+  let lit = {}; // square -> del, add or swap
+  const kindOf = m => !m.to ? 'del' : !m.from ? 'add' : 'swap';
+  const litOf = marks => Object.fromEntries(marks.map(m => [m.sq, kindOf(m)]));
   function light() {
-    for (const sq of lit) document.querySelector(`#board [data-sq="${sq}"]`)?.classList.add('ch-lit');
+    for (const [sq, kind] of Object.entries(lit)) {
+      document.querySelector(`#board [data-sq="${sq}"]`)?.classList.add('ch-lit', 'ch-lit-' + kind);
+    }
+  }
+
+  // Mutation animation on the changed squares (DECISIONS.md 54, 57): removed pieces shake and shrink,
+  // added pieces drop in, swapped pieces glide to each other's square.
+  const T = 1400;
+  const squareEl = sq => document.querySelector(`#board [data-sq="${sq}"]`);
+  function makePiece(code) {
+    const el = document.createElement('div');
+    el.className = 'piece piece-' + code[0];
+    if (_cdashIsSvgShape(_cdashActiveShape)) el.innerHTML = _cdashPieceSvg(code[0], code[1], _cdashActiveShape) || '';
+    else el.textContent = PIECES[code[0] + code[1].toUpperCase()];
+    return el;
+  }
+  function animate(marks) {
+    const done = new Set();
+    for (const m of marks) {
+      const sq = squareEl(m.sq);
+      if (!sq || done.has(m.sq)) continue;
+      const kind = kindOf(m);
+      if (kind === 'del') {
+        const ghost = makePiece(m.from);
+        ghost.style.zIndex = 4;
+        sq.appendChild(ghost);
+        const out = ghost.animate([
+          { transform: 'translateX(0) scale(1)', opacity: 1, offset: 0 },
+          { transform: 'translateX(-7%) scale(1)', offset: .08 }, { transform: 'translateX(7%) scale(1)', offset: .16 },
+          { transform: 'translateX(-7%) scale(1)', offset: .24 }, { transform: 'translateX(7%) scale(1)', offset: .32 },
+          { transform: 'translateX(0) scale(1)', opacity: 1, offset: .4 },
+          { transform: 'translateX(0) scale(0)', opacity: 0, offset: 1 },
+        ], { duration: T, easing: 'ease-in', fill: 'forwards' });
+        out.onfinish = () => ghost.remove();
+      } else if (kind === 'add') {
+        sq.querySelector('.piece')?.animate([
+          { transform: 'translateY(-90%) scale(2)', opacity: 0, offset: 0 },
+          { transform: 'translateY(0) scale(1)', opacity: 1, offset: .55, easing: 'ease-in' },
+          { transform: 'translateY(0) scale(1.15)', offset: .7 },
+          { transform: 'translateY(0) scale(1)', opacity: 1, offset: 1 },
+        ], { duration: T });
+      } else {
+        const mate = marks.find(o => o !== m && o.from === m.to && o.to === m.from);
+        const mine = sq.querySelector('.piece');
+        if (mate && squareEl(mate.sq) && mine) {
+          const other = squareEl(mate.sq), theirs = other.querySelector('.piece');
+          const a = sq.getBoundingClientRect(), b = other.getBoundingClientRect();
+          const glide = (el, dx, dy) => {
+            el.style.zIndex = 6;
+            el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'translate(0,0)' }],
+              { duration: T * .9, easing: 'ease-in-out' });
+          };
+          glide(mine, b.left - a.left, b.top - a.top);
+          if (theirs) glide(theirs, a.left - b.left, a.top - b.top);
+          done.add(mate.sq);
+        } else {
+          mine?.animate([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: T * .6 });
+        }
+      }
+    }
   }
   const pageRenderBoard = window.renderBoard;
   window.renderBoard = function (...args) {
@@ -68,17 +131,23 @@
       panel.classList.add('ch-pulse');
       return;
     }
-    if (detail.type === 'side') { lit = detail.changed; light(); return; }
     const { kind, types } = detail.event;
     const names = types.map(t => NAMES[t.toLowerCase()] || t);
     const short = kind === 'add' ? `+ ${names[0]}` : kind === 'del' ? `− ${names[0]}` : names.join(' ⇄ ');
     const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
       : `Swapped: ${names.join(' and ')}`);
-    note(text);
+    if (detail.type === 'side') {
+      note(text, 2 * 1500 + 300); // the large caption stays for both steps
+      lit = litOf(detail.marks);
+      light();
+      animate(detail.marks);
+      return;
+    }
     lines.push({ at: moveHistory.length, text: short });
     window.updateMoveList();
-    lit = detail.changed;
+    lit = litOf(detail.marks);
     light();
-    setTimeout(() => { lit = []; window.renderBoard(); }, 3500);
+    animate(detail.marks);
+    setTimeout(() => { lit = {}; window.renderBoard(); }, 3500);
   });
 })();

@@ -19,8 +19,28 @@ window.setEngineStatus = function (...args) {
 };
 function mutating() {
   holding = true;
+  freeze();
   setEngineStatus('thinking');
 }
+
+// Both clocks stand still from the warned check until the mutation animation has ended (DECISIONS.md 54, 57).
+let frozen = false;
+const pageStartClock = window.startClockForColor;
+window.startClockForColor = function (...args) {
+  if (frozen) return undefined;
+  return pageStartClock.apply(this, args);
+};
+function freeze() {
+  if (frozen) return;
+  frozen = true;
+  stopClock();
+}
+function unfreeze() {
+  if (!frozen) return;
+  frozen = false;
+  if (clockEnabled && !customGameOver && viewIndex === -1) startClockForColor(customTurn);
+}
+const STEP = 1500; // one side's change: animation time (DECISIONS.md 57)
 
 const pageCheckGameOver = window.checkGameOver;
 const pageEngineMove = window.engineMove;
@@ -36,6 +56,7 @@ window.checkGameOver = function (...args) {
     pending = afterBlack(moveHistory).finally(() => {
       pending = null;
       holding = false;
+      unfreeze();
       if (!autoPlayEnabled && customTurn === playerColor) engineThinking = false;
     });
   }
@@ -86,7 +107,9 @@ async function afterBlack(history) {
   if (viewIndex !== -1) navLast(); // leave replay before the board changes
   const after = boardStateFromFen(result.fen);
   const half = before.map((p, i) => (p && p.color === 'w') || (after[i] && after[i].color === 'w') ? copy([after[i]])[0] : p);
-  const diff = (a, b) => squares(b).flatMap((v, i) => v === squares(a)[i] ? [] : ['abcdefgh'[i % 8] + (8 - (i >> 3))]);
+  // Changed squares with the piece before and after ('' for empty), for the animations.
+  const diff = (a, b) => squares(b).flatMap((v, i) => v === squares(a)[i] ? []
+    : [{ sq: 'abcdefgh'[i % 8] + (8 - (i >> 3)), from: squares(a)[i], to: v }]);
   const step = board => {
     boardSnapshots.push(copy(board));
     snapshotMoves.push(null);
@@ -95,8 +118,8 @@ async function afterBlack(history) {
   customBoard = half;
   lastMove = null;
   renderBoard();
-  tell({ type: 'side', changed: diff(before, half) });
-  await new Promise(r => setTimeout(r, 900));
+  tell({ type: 'side', marks: diff(before, half), event: result.event });
+  await new Promise(r => setTimeout(r, STEP));
   if (history !== moveHistory || customGameOver) return;
   challengerLoadPosition(result.fen);
   customInCheck = isInCheck(customBoard, customTurn);
@@ -107,6 +130,7 @@ async function afterBlack(history) {
   updatePlayerBars();
   updateNavButtons();
   pageCheckGameOver();
+  tell({ type: 'event', event: result.event, marks: diff(half, customBoard) });
+  await new Promise(r => setTimeout(r, STEP));
   setEngineStatus('ready');
-  tell({ type: 'event', event: result.event, changed: diff(half, customBoard) });
 }
