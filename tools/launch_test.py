@@ -60,14 +60,22 @@ def find(nodes, word):
     return (exact or part or [None])[0]
 
 
+DIALOG_TAPS = [0]
+
+
 def dismiss_system_dialog(nodes):
-    """The emulator is slow; Android may show an isn't-responding dialog over the app. Tap Wait."""
+    """The emulator is slow; Android may show an isn't-responding dialog over the app. Tap Wait;
+    a dialog that survives three taps in a row is closed with Close app (DECISIONS.md 33)."""
     if any("isn't responding" in n[0].lower() for n in nodes):
-        wait = find(nodes, "Wait")
-        if wait:
-            tap(wait[1])
-            note("warning", "system dialog dismissed", "isn't-responding dialog, tapped Wait")
+        DIALOG_TAPS[0] += 1
+        close = find(nodes, "Close app") if DIALOG_TAPS[0] > 3 else None
+        target = close or find(nodes, "Wait")
+        if target:
+            tap(target[1])
+            note("warning", "system dialog dismissed", "isn't-responding dialog, tapped %s (tap %d)" % (target[0], DIALOG_TAPS[0]))
             return True
+        return False
+    DIALOG_TAPS[0] = 0
     return False
 
 
@@ -139,15 +147,26 @@ def main():
 
 
 def open_setup(card, name, variant):
-    """Tap a mode card until the setup is listed; report the taps used."""
-    for attempt in range(1, 4):
+    """Tap a mode card until the setup is listed; report the taps used. A system dialog is
+    dismissed first and does not count as a tap."""
+    attempt = 0
+    end = time.time() + PAGE_TIMEOUT
+    while attempt < 3 and time.time() < end:
+        nodes = dump()
+        if dismiss_system_dialog(nodes):
+            time.sleep(2)
+            continue
+        card = find(nodes, name) or card
+        attempt += 1
         tap(card[1])
         time.sleep(5)
         nodes = dump()
+        if dismiss_system_dialog(nodes):
+            time.sleep(2)
+            nodes = dump()
         if find(nodes, "Start Game"):
             note("notice", "mode card " + variant, "setup opened after %d tap(s)" % attempt)
             return
-        card = find(nodes, name) or card
     fail("mode card did not open the setup", dump())
 
 
