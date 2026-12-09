@@ -125,7 +125,7 @@ def main():
     card, nodes = wait_for("Chaos Mode", PAGE_TIMEOUT)
     if not card:
         fail("Mode cards not shown", nodes)
-    tap(card[1])
+    open_setup(card, "Chaos Mode", variant)
     play(variant)
     # Challenger page (DECISIONS.md 52): fresh start, switch mode on the card, same check.
     adb("shell", "pm", "clear", APP)
@@ -133,10 +133,22 @@ def main():
     mode, nodes = wait_for("Challenger Mode", PAGE_TIMEOUT)
     if not mode:
         fail("Mode choice not shown", nodes)
-    tap(mode[1])
-    time.sleep(5)
+    open_setup(mode, "Challenger Mode", variant + " challenger")
     play(variant + " challenger")
     print("launch test passed")
+
+
+def open_setup(card, name, variant):
+    """Tap a mode card until the setup is listed; report the taps used."""
+    for attempt in range(1, 4):
+        tap(card[1])
+        time.sleep(5)
+        nodes = dump()
+        if find(nodes, "Start Game"):
+            note("notice", "mode card " + variant, "setup opened after %d tap(s)" % attempt)
+            return
+        card = find(nodes, name) or card
+    fail("mode card did not open the setup", dump())
 
 
 def play(variant):
