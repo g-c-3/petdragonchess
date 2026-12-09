@@ -68,6 +68,16 @@ window.engineMove = async function (...args) {
   return pageEngineMove.apply(this, args);
 };
 
+// One line in the page's move log per mutation, so the log explains the changed board (DECISIONS.md 58).
+const LOG_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+function logMutation(event, fen) {
+  if (typeof _logNote !== 'function') return;
+  const names = event.types.map(t => LOG_NAMES[t.toLowerCase()] || t);
+  const what = event.kind === 'add' ? `Added: ${names[0]}` : event.kind === 'del' ? `Removed: ${names[0]}`
+    : `Swapped: ${names.join(' and ')}`;
+  _logNote(`⚡ Mutation after move ${Math.floor(moveHistory.length / 2)}: ${what}. Position now: ${fen}`);
+}
+
 async function afterBlack(history) {
   if (key !== history) {
     key = history;
@@ -130,6 +140,7 @@ async function afterBlack(history) {
   updatePlayerBars();
   updateNavButtons();
   pageCheckGameOver();
+  logMutation(result.event, result.fen);
   tell({ type: 'event', event: result.event, marks: diff(half, customBoard) });
   await new Promise(r => setTimeout(r, STEP));
   setEngineStatus('ready');
