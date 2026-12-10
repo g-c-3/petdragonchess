@@ -10,6 +10,8 @@
       transition:opacity .5s ease-in-out,visibility 0s linear .5s}
     #ch-note.ch-show{opacity:1;visibility:visible;transition:opacity .45s ease-in-out,visibility 0s}
     #board [data-sq].ch-lit::after{content:"";position:absolute;inset:0;box-sizing:border-box;border:4px solid #f5c542;z-index:3;pointer-events:none}
+    #board [data-sq].ch-lit:nth-child(8n)::after{right:4px}
+    #board [data-sq].ch-lit:nth-child(n+57)::after{bottom:4px}
     #board [data-sq].ch-lit-del::after{border-color:#ff4d5e}
     #board [data-sq].ch-lit-add::after{border-color:#3ddc84;box-shadow:inset 0 0 .9rem #3ddc84}
     .ch-line .move-san,.ch-line .move-num{color:#f5c542;font-size:.8rem}
@@ -116,15 +118,22 @@
   }
   const pageShowSnapshot = window.showSnapshot;
   window.showSnapshot = function (idx, ...args) {
-    const out = pageShowSnapshot.call(this, idx, ...args);
+    const known = history === moveHistory ? steps.get(idx) : null;
+    const from = viewIndex === -1 ? snapCount() : viewIndex;
+    // The replay shows both sides of a mutation together (DECISIONS.md 62): moving forward, the first of its two
+    // snapshots jumps to the second and plays both animations; moving back, the first is skipped.
+    const together = !!(known && known.first && idx >= from);
+    const target = known && known.first ? (together ? idx + 1 : idx - 1) : idx;
+    const out = pageShowSnapshot.call(this, target, ...args);
     clearLit();
     lit = {};
-    const step = history === moveHistory ? steps.get(idx) : null;
-    if (!step) return out;
+    if (!together) return out;
+    const second = steps.get(target);
+    const step = { marks: known.marks.concat(second ? second.marks : []), text: known.text };
     lit = litOf(step.marks);
     light();
     animate(step.marks);
-    note(step.text, 3000);
+    note(step.text, 1500);
     if (isPlaying) {
       clearInterval(playTimer);
       playTimer = setTimeout(() => { playTimer = setInterval(tick, PLAY_INTERVAL); tick(); }, 1500);
@@ -160,12 +169,13 @@
       panel.classList.add('ch-pulse');
       return;
     }
+    if (detail.type === 'wait') { note('⚡ Mutation waits one more move'); return; }
     const { kind, types } = detail.event;
     const names = types.map(t => NAMES[t.toLowerCase()] || t);
     const short = kind === 'add' ? `+ ${names[0]}` : kind === 'del' ? `− ${names[0]}` : names.join(' ⇄ ');
     const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
       : `Swapped: ${names.join(' and ')}`);
-    steps.set(detail.snap, { marks: detail.marks, text });
+    steps.set(detail.snap, { marks: detail.marks, text, first: detail.type === 'side' });
     if (detail.type === 'side') {
       note(text, 2 * 1500); // the large caption stays for both steps
       lit = litOf(detail.marks);

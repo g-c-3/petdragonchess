@@ -279,7 +279,36 @@ const GEN = { add: genAdd, swap: genSwap, del: genDel };
 
 // ---------- validators ----------
 function kingSq(b, c) { return Object.keys(b).find((s) => b[s].c === c && b[s].t === 'k'); }
-function hardValidate(b, full) {
+const KN_OFF = [[-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]];
+const KG_OFF = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+const DIAG = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+const ORTH = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+// Pieces of colour `by` attacking a square, as sorted strings like 'e1bq' (square, colour, type).
+function attackersOf(b, sq, by) {
+  const f = FILES.indexOf(sq[0]), r = +sq[1], out = [];
+  const hit = (ff, rr, ts) => {
+    const p = ff >= 0 && ff < 8 && rr >= 1 && rr <= 8 ? b[FILES[ff] + rr] : null;
+    if (p && p.c === by && ts.includes(p.t)) out.push(FILES[ff] + rr + p.c + p.t);
+  };
+  const pr = by === 'w' ? r - 1 : r + 1;
+  hit(f - 1, pr, 'p'); hit(f + 1, pr, 'p');
+  for (const [df, dr] of KN_OFF) hit(f + df, r + dr, 'n');
+  for (const [df, dr] of KG_OFF) hit(f + df, r + dr, 'k');
+  for (const [dirs, ts] of [[DIAG, 'bq'], [ORTH, 'rq']]) {
+    for (const [df, dr] of dirs) {
+      let ff = f + df, rr = r + dr;
+      while (ff >= 0 && ff < 8 && rr >= 1 && rr <= 8) {
+        if (b[FILES[ff] + rr]) { hit(ff, rr, ts); break; }
+        ff += df; rr += dr;
+      }
+    }
+  }
+  return out.sort();
+}
+// The pieces giving check to White's king (the side to move after an event), empty when White is not in check.
+function whiteCheckers(b) { return attackersOf(b, kingSq(b, 'w'), 'b'); }
+// baseCheckers (optional): the check against White before the event; a mutation may not disturb it (DECISIONS.md 61).
+function hardValidate(b, full, baseCheckers) {
   const cc = counts(b);
   if (cc.w.k !== 1 || cc.b.k !== 1) return 'kings';
   for (const sq in b) if (b[sq].t === 'p' && (rankOf(sq) === 1 || rankOf(sq) === 8)) return 'pawn_rank';
@@ -288,6 +317,7 @@ function hardValidate(b, full) {
   let g;
   try { g = new Chess(buildFen(b, '-', full)); } catch (e) { return 'load'; }
   if (g.isAttacked(kingSq(b, 'b'), 'w')) return 'opp_in_check';
+  if (baseCheckers && whiteCheckers(b).join() !== baseCheckers.join()) return 'check_changed';
   if (g.moves().length === 0) return 'no_moves';
   return null;
 }
@@ -314,5 +344,5 @@ function hangs(fen) {
 export {
   CONFIG, START, FILES, TYPES, makeRng, parseFen, placement, buildFen, fixups, clone, counts, total, band,
   availableKinds, kindOrder, GEN, hardValidate, softValidate, hangs, squaresOf, kingSq,
-  availableAddTypes, availableSwapPairs, availableDelTypes, hashStr,
+  availableAddTypes, availableSwapPairs, availableDelTypes, hashStr, attackersOf, whiteCheckers,
 };

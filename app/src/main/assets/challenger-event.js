@@ -29,6 +29,10 @@ export class Scheduler {
     this.counter = 0;
     this.gap = drawGap(this.rng);
   }
+  // No event could be made now: warn again on the next move and make it on the one after (DECISIONS.md 61).
+  postpone() {
+    this.counter = this.gap - 2;
+  }
 }
 
 /**
@@ -58,6 +62,7 @@ export async function chooseEvent(fenBefore, seed, idx, opts = {}) {
   stats.rolled = order[0];
 
   const baseInCheck = new Chess(fenBefore).inCheck();
+  const baseCk = M.whiteCheckers(b0);
   stats.baseInCheck = baseInCheck;
   const allHard = [];
   const finish = (c, tier) => {
@@ -69,7 +74,7 @@ export async function chooseEvent(fenBefore, seed, idx, opts = {}) {
   for (const kind of order) {
     const pool = [];
     for (const c of M.GEN[kind](b0, rng)) {
-      const r = M.hardValidate(c.b, st.full);
+      const r = M.hardValidate(c.b, st.full, baseCk);
       if (r) { rej('hard:' + r); continue; }
       c.castling = M.fixups(b0, c.b, st.castling);
       pool.push(c); allHard.push(c);

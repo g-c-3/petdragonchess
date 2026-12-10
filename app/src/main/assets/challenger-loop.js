@@ -119,6 +119,7 @@ async function afterBlack(history) {
   if (!result || history !== moveHistory || customGameOver) return;
   warned = result.type === 'warn';
   if (warned) { freeze(); extraFreeze = WARN_FREEZE; tell({ type: 'warn' }); } // the clocks stand still while the warning shows
+  if (result.postponed) tell({ type: 'wait' });
   if (result.type !== 'event') { setEngineStatus('ready'); return; }
   // A mutation is its own turn: White's change, then Black's (DECISIONS.md 56).
   const copy = board => board.map(p => p ? Object.assign({}, p) : null);

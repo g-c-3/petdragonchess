@@ -13,6 +13,7 @@ export class ChallengerGame {
     this.scheduler = new Scheduler(seed);
     this.events = 0;
     this.bias = 0; // running signed shift of this game's events, centipawns, White's side
+    this.postponed = 0; // events in a row that found no candidate
   }
 
   /**
@@ -38,6 +39,12 @@ export class ChallengerGame {
 
   async fire(fen) {
     const result = await this.runEvent(fen);
+    if (result.type === 'none' && result.fail === 'no_hard_valid_candidate' && this.postponed < 5) {
+      this.postponed++; // a due event is not dropped: it waits, with a new warning
+      this.scheduler.postpone();
+      return { type: 'none', postponed: true };
+    }
+    this.postponed = 0;
     this.scheduler.eventDone();
     return result;
   }
@@ -57,7 +64,7 @@ export class ChallengerGame {
       },
       fallback: async (all) => (picked = await filter.fallback(all)),
     });
-    if (!res.fenAfter) return { type: 'none' };
+    if (!res.fenAfter) return { type: 'none', fail: res.stats.fail };
     const shift = await filter.result(picked);
     this.events++;
     this.bias += shift.signed;
