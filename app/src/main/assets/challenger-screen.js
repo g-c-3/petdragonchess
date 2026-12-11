@@ -191,6 +191,15 @@
     setTimeout(() => { lit = {}; if (viewIndex === -1) window.renderBoard(); }, 3500);
   });
 
+  // Back to the live position the light of a replayed mutation goes out (DECISIONS.md 53, 62).
+  const pageReturnToLive = window.returnToLive;
+  window.returnToLive = function (...args) {
+    lit = {};
+    const out = pageReturnToLive.apply(this, args);
+    clearLit();
+    return out;
+  };
+
   // Share card (DECISIONS.md 60): the final position and a summary of the game's mutations.
   const share = document.createElement('style');
   share.textContent = `#share-mut{display:flex;flex-direction:column;gap:2px;padding:.45rem .6rem;border-radius:.6rem;
