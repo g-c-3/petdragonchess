@@ -68,6 +68,7 @@ window.checkGameOver = function (...args) {
       unfreezeAfter(RESUME + extraFreeze);
       extraFreeze = 0;
       if (!autoPlayEnabled && customTurn === playerColor) engineThinking = false;
+      window.updateGameActionBtns(); // Resign was drawn while the board was locked
     });
   }
   return out;
@@ -88,6 +89,7 @@ window.toggleAutoPlay = function (...args) {
   if (running) {
     const history = moveHistory;
     engineThinking = true;
+    window.updateGameActionBtns();
     setEngineStatus('thinking');
     if (label === 'Mutating...') status.textContent = label; // the mutation is still showing
     // Switched on meanwhile: nothing else may be waiting to make the move.
