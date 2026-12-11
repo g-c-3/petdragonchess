@@ -78,6 +78,21 @@ window.engineMove = async function (...args) {
   return pageEngineMove.apply(this, args);
 };
 
+// The engine-assist switch must not unlock the board during a check or a mutation (DECISIONS.md 63).
+const pageToggleAutoPlay = window.toggleAutoPlay;
+window.toggleAutoPlay = function (...args) {
+  const running = pending;
+  const out = pageToggleAutoPlay.apply(this, args);
+  if (running) {
+    const history = moveHistory;
+    engineThinking = true;
+    setEngineStatus('thinking');
+    // Switched on meanwhile: nothing else may be waiting to make the move.
+    running.then(() => { if (autoPlayEnabled && history === moveHistory && !customGameOver) window.engineMove(); });
+  }
+  return out;
+};
+
 // One line in the page's move log per mutation, so the log explains the changed board (DECISIONS.md 58).
 const LOG_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 function logMutation(event, fen) {

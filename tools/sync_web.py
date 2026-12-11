@@ -49,6 +49,14 @@ CH_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
 SHARE_MUT_DRAW = "  if (d.mutLines) {\n    ctx.textAlign = 'center';\n    ctx.textBaseline = 'middle';\n    d.mutLines.forEach((ln, i) => {\n      ctx.fillStyle = i === 0 ? '#f5c542' : 'rgba(200,200,220,0.75)';\n      ctx.font = `${i === 0 ? 'bold ' : ''}${(i === 0 ? 9 : 8) * S}px Arial, sans-serif`;\n      ctx.fillText(ln, W / 2, y + (i * 11 + 7) * S);\n    });\n    y += MUT_H;\n  }\n"
 
 
+# The engine-assist switch cancels any running search when switched off, the opponent's own included.
+SWITCH_OFF = "    engineThinking = false;\n    setEngineStatus('ready');\n  }\n\n  updateGameActionBtns();\n\n  // Wake Lock"
+SWITCH_RESTART = ("    engineThinking = false;\n    setEngineStatus('ready');\n"
+                  "    // The cancelled search may be the opponent's: start it again (DECISIONS.md 63).\n"
+                  "    if (customTurn !== playerColor && !customGameOver && gameStartFired) setTimeout(engineMove, 150);\n"
+                  "  }\n\n  updateGameActionBtns();\n\n  // Wake Lock")
+
+
 def patch(src: str, old: str, new: str, count: int) -> str:
     found = src.count(old)
     if found != count:
@@ -118,6 +126,7 @@ def main() -> None:
         f"@font-face{{font-family:'{fam}';font-style:normal;font-weight:{w};font-display:swap;"
         f"src:url('fonts/{f}.woff2') format('woff2');}}" for fam, f, w in FONTS)
     src = patch(src, FONT_IMPORT, faces, 1)
+    src = patch(src, SWITCH_OFF, SWITCH_RESTART, 1)
     src = patch(src, H2C, '<script src="lib/html2canvas.min.js"></script>', 1)
     src = patch(src, LOGO, "logo.png", 2)
     src = patch(src, TW_SCRIPT, '<script src="lib/twemoji.min.js"></script>', 1)
