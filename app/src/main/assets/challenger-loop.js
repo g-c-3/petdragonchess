@@ -82,16 +82,41 @@ window.engineMove = async function (...args) {
 const pageToggleAutoPlay = window.toggleAutoPlay;
 window.toggleAutoPlay = function (...args) {
   const running = pending;
+  const status = document.getElementById('status-text');
+  const label = status.textContent;
   const out = pageToggleAutoPlay.apply(this, args);
   if (running) {
     const history = moveHistory;
     engineThinking = true;
     setEngineStatus('thinking');
+    if (label === 'Mutating...') status.textContent = label; // the mutation is still showing
     // Switched on meanwhile: nothing else may be waiting to make the move.
     running.then(() => { if (autoPlayEnabled && history === moveHistory && !customGameOver) window.engineMove(); });
   }
   return out;
 };
+
+// Pieces taken off by mutations are not captures. Each entry holds from its replay snapshot on; a later Add of the
+// same type takes it back (DECISIONS.md 64).
+let removed = [];
+let removedGame = null;
+window.pdRemovedPieces = board => {
+  if (removedGame !== moveHistory) return [];
+  const upTo = board ? boardSnapshots.indexOf(board) : Infinity; // no board: the live position
+  const net = {};
+  for (const r of removed) {
+    const piece = r.color + r.type;
+    if (r.snap <= upTo) net[piece] = Math.max(0, (net[piece] || 0) + r.n);
+  }
+  return Object.entries(net).flatMap(([piece, n]) => Array.from({ length: n }, () => ({ color: piece[0], type: piece[1] })));
+};
+function noteRemoved(event, snap) {
+  if (event.kind === 'swap') return;
+  if (removedGame !== moveHistory) { removed = []; removedGame = moveHistory; }
+  const type = event.types[0].toLowerCase();
+  const n = event.kind === 'del' ? 1 : -1;
+  removed.push({ snap, color: 'w', type, n }, { snap: snap + 1, color: 'b', type, n });
+}
 
 // One line in the page's move log per mutation, so the log explains the changed board (DECISIONS.md 58).
 const LOG_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
@@ -164,6 +189,7 @@ async function afterBlack(history) {
   step(customBoard);
   snapshotChecks[snapshotChecks.length - 1] = { inCheck: customInCheck, turn: customTurn };
   renderBoard();
+  noteRemoved(result.event, at);
   updatePlayerBars();
   updateNavButtons();
   pageCheckGameOver();

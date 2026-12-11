@@ -57,6 +57,12 @@ SWITCH_RESTART = ("    engineThinking = false;\n    setEngineStatus('ready');\n"
                   "  }\n\n  updateGameActionBtns();\n\n  // Wake Lock")
 
 
+# The player panels count every missing piece as captured; mutation removals are added back first (DECISIONS.md 64).
+PANEL_COUNT = "  for (const p of srcBoard) {\n    if (!p) continue;\n    counts[p.color][p.type]"
+PANEL_REMOVED = ("  for (const p of srcBoard.concat(window.pdRemovedPieces ? window.pdRemovedPieces(board) : [])) {\n"
+                 "    if (!p) continue;\n    counts[p.color][p.type]")
+
+
 def patch(src: str, old: str, new: str, count: int) -> str:
     found = src.count(old)
     if found != count:
@@ -127,6 +133,7 @@ def main() -> None:
         f"src:url('fonts/{f}.woff2') format('woff2');}}" for fam, f, w in FONTS)
     src = patch(src, FONT_IMPORT, faces, 1)
     src = patch(src, SWITCH_OFF, SWITCH_RESTART, 1)
+    src = patch(src, PANEL_COUNT, PANEL_REMOVED, 1)
     src = patch(src, H2C, '<script src="lib/html2canvas.min.js"></script>', 1)
     src = patch(src, LOGO, "logo.png", 2)
     src = patch(src, TW_SCRIPT, '<script src="lib/twemoji.min.js"></script>', 1)
