@@ -3,7 +3,7 @@
 
 Errors fail the run (exit 1); warnings are fixed or explained. Never part of the APK.
 """
-import argparse, hashlib, pathlib, re, sys
+import argparse, hashlib, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SIZE_LIMIT = 64 * 1024  # keep equal to the project instructions (size discipline)
@@ -45,6 +45,27 @@ def scan(base: pathlib.Path, label: str, wording: bool) -> None:
                 errors.append(f"{rel}: the word AI")
 
 
+def append_only(d: pathlib.Path) -> None:
+    """NOTES.md and TRACK.md never lose a line (NOTES.md 46)."""
+    archived = set()
+    for p in (d / "archive").glob("*.md"):
+        archived.update(p.read_text(encoding="utf8").splitlines())
+    for name in ("NOTES.md", "TRACK.md"):
+        f = d / name
+        old = subprocess.run(["git", "-C", str(d), "show", f"HEAD:{name}"], capture_output=True, encoding="utf8")
+        if not f.exists() or old.returncode:
+            continue
+        now = set(f.read_text(encoding="utf8").splitlines()) | archived
+        lost = sum(1 for line in old.stdout.splitlines() if line.strip() and line not in now)
+        if lost:
+            errors.append(f"docs/{name}: {lost} committed lines removed")
+    notes = d / "NOTES.md"
+    if notes.exists():
+        nums = [int(m) for m in re.findall(r"^## (\d+)\. ", notes.read_text(encoding="utf8"), re.M)]
+        if nums != list(range(1, len(nums) + 1)):
+            errors.append("docs/NOTES.md: note numbers not 1, 2, 3 without gaps")
+
+
 def docs(d: pathlib.Path) -> None:
     for name in ("INDEX.md", "ROADMAP.md", "DECISIONS.md", "SESSIONS.md", "TRACK.md", "ARCHITECTURE.md", "NOTES.md"):
         if not (d / name).exists():
@@ -60,6 +81,7 @@ def docs(d: pathlib.Path) -> None:
         f = d / name
         if f.exists() and DATE.search(f.read_text(encoding="utf8")):
             errors.append(f"docs/{name}: date reference (dates live in TRACK.md only)")
+    append_only(d)
     dec = d / "DECISIONS.md"
     have = set()
     if dec.exists():
