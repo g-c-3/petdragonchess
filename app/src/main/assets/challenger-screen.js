@@ -34,6 +34,32 @@
     timer = setTimeout(() => { el.classList.remove('ch-show'); }, ms);
   }
 
+  // Warning and mutation sounds (DECISIONS.md 67): own tunes in the wave of the chosen sound style, silent when muted.
+  const WAVES = ['sine', 'square', 'sine', 'triangle', 'sine', 'sine', 'triangle', 'sawtooth']; // the page's styles in order
+  const TUNES = { // [from Hz, to Hz, start s, length s]
+    warn: [[880, 880, 0, .12], [880, 880, .2, .12]], del: [[520, 110, 0, .5]], add: [[330, 990, 0, .45]],
+    swap: [[440, 660, 0, .2], [660, 440, .22, .2]],
+  };
+  function sound(kind) {
+    if (!soundOn) return;
+    try {
+      const ctx = getAudioCtx(), type = WAVES[activeSoundStyle] || 'sine';
+      const level = type === 'square' || type === 'sawtooth' ? .1 : .2;
+      for (const [from, to, at, length] of TUNES[kind]) {
+        const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + at;
+        osc.type = type;
+        osc.frequency.setValueAtTime(from, t);
+        osc.frequency.exponentialRampToValueAtTime(to, t + length);
+        gain.gain.setValueAtTime(level, t);
+        gain.gain.exponentialRampToValueAtTime(.001, t + length);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + length);
+      }
+    } catch (e) { /* no audio device: the game goes on */ }
+  }
+
   // The page redraws the board on every move and tap, so the light is put back.
   let lit = {}; // square -> del, add or swap
   const kindOf = m => !m.to ? 'del' : !m.from ? 'add' : 'swap';
@@ -135,6 +161,7 @@
     lit = litOf(marks);
     light();
     animate(marks);
+    sound(kindOf(marks[0]));
     note(known.text, 1500);
     if (isPlaying) {
       clearInterval(playTimer);
@@ -165,6 +192,7 @@
     if (history !== moveHistory) { history = moveHistory; lines = []; steps = new Map(); }
     if (detail.type === 'warn') {
       note('⚡ Mutation after next move');
+      sound('warn');
       const panel = document.getElementById('status-text').closest('.panel-card');
       panel.classList.remove('ch-pulse');
       void panel.offsetWidth;
@@ -189,6 +217,7 @@
       lit = litOf(detail.marks);
       light();
       animate(detail.marks);
+      sound(detail.event.kind);
       return;
     }
     lines.push({ at: moveHistory.length, text: short, kind, names });
