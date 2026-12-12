@@ -120,20 +120,22 @@
   window.showSnapshot = function (idx, ...args) {
     const known = history === moveHistory ? steps.get(idx) : null;
     const from = viewIndex === -1 ? snapCount() : viewIndex;
-    // The replay shows both sides of a mutation together (DECISIONS.md 62): moving forward, the first of its two
-    // snapshots jumps to the second and plays both animations; moving back, the first is skipped.
-    const together = !!(known && known.first && idx >= from);
-    const target = known && known.first ? (together ? idx + 1 : idx - 1) : idx;
+    // A mutation is one replay step both ways (DECISIONS.md 62, 66): its first snapshot jumps on in the direction of
+    // the step and both sides animate together. Moving back, the marks are turned round.
+    const mutation = !!(known && known.first);
+    const back = mutation && idx < from;
+    const target = !mutation ? idx : back ? idx - 1 : idx + 1;
     const out = pageShowSnapshot.call(this, target, ...args);
     clearLit();
     lit = {};
-    if (!together) return out;
-    const second = steps.get(target);
-    const step = { marks: known.marks.concat(second ? second.marks : []), text: known.text };
-    lit = litOf(step.marks);
+    if (!mutation) return out;
+    const second = steps.get(idx + 1);
+    let marks = known.marks.concat(second ? second.marks : []);
+    if (back) marks = marks.map(m => ({ sq: m.sq, from: m.to, to: m.from }));
+    lit = litOf(marks);
     light();
-    animate(step.marks);
-    note(step.text, 1500);
+    animate(marks);
+    note(known.text, 1500);
     if (isPlaying) {
       clearInterval(playTimer);
       playTimer = setTimeout(() => { playTimer = setInterval(tick, PLAY_INTERVAL); tick(); }, 1500);
