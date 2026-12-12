@@ -1,0 +1,173 @@
+// Finished Challenger games and their statistics, kept on the phone (DECISIONS.md 69, spec 16).
+// Opened from the New Game card. Aborted and unfinished games are not kept.
+const KEY = 'pd_challenger_history_v1';
+const KEEP = 200; // oldest games drop off
+const OWN_MOVES = 4; // own moves needed before the engine takes over for a game to count
+const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+const KINDS = { add: 'Added', del: 'Removed', swap: 'Swapped' };
+
+export function games() {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(list) ? list : [];
+  } catch (error) { return []; }
+}
+
+// The level a side used on most of its moves; a tie goes to the lower one.
+function mostPlayed(levels) {
+  const count = new Map();
+  for (const l of levels) count.set(l, (count.get(l) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
+}
+
+// plies: [from, to, promo, by the person (1 or 0), level of that engine move].
+export function summary(rec, game) {
+  const mine = game.color === 'w' ? 0 : 1;
+  let own = 0, handed = false, counted = true;
+  const theirs = [], assist = [];
+  rec.plies.forEach((p, i) => {
+    const playerSide = i % 2 === mine;
+    const person = p[3] === undefined ? playerSide : p[3] === 1;
+    if (!playerSide) theirs.push(p[4] ?? game.level);
+    else if (person) own++;
+    else {
+      if (!handed && own < OWN_MOVES) counted = false;
+      handed = true;
+      assist.push(p[4] ?? game.level);
+    }
+  });
+  return {
+    at: game.at,
+    color: game.color,
+    result: game.winner === null ? 'draw' : game.winner === game.color ? 'win' : 'loss',
+    reason: game.reason,
+    moves: Math.ceil(rec.plies.length / 2),
+    level: mostPlayed(theirs) ?? game.level,
+    assist: mostPlayed(assist),
+    counted,
+    events: rec.events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]),
+    plies: rec.plies, // kept for replaying the game
+    record: rec.events,
+  };
+}
+
+export function archive(rec) {
+  if (!rec.plies.length || gameOverReasonText === 'Aborted') return;
+  const list = games();
+  list.push(summary(rec, { at: Date.now(), color: playerColor, level: selectedDifficulty,
+    winner: gameOverWinner, reason: gameOverReasonText }));
+  while (list.length > KEEP) list.shift();
+  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (error) { /* storage full: this game is not kept */ }
+}
+
+export function stats(list) {
+  const counted = list.filter(g => g.counted);
+  const tally = some => ({ win: some.filter(g => g.result === 'win').length,
+    draw: some.filter(g => g.result === 'draw').length, loss: some.filter(g => g.result === 'loss').length });
+  let streak = 0, best = 0;
+  for (const g of counted) {
+    streak = g.result === 'win' ? streak + 1 : 0;
+    best = Math.max(best, streak);
+  }
+  const kinds = { add: 0, del: 0, swap: 0 };
+  const each = new Map();
+  for (const g of counted) {
+    for (const [kind, types] of g.events) {
+      kinds[kind]++;
+      const name = `${KINDS[kind]} ${types.map(t => NAMES[t] || t).sort().join(' and ')}`;
+      each.set(name, (each.get(name) || 0) + 1);
+    }
+  }
+  return {
+    played: counted.length, ...tally(counted), streak, best,
+    length: counted.length ? Math.round(counted.reduce((n, g) => n + g.moves, 0) / counted.length) : 0,
+    kinds,
+    common: [...each].sort((a, b) => b[1] - a[1])[0]?.[0] || null,
+    levels: [...new Set(counted.map(g => g.level))].sort((a, b) => a - b)
+      .map(l => ({ level: l, ...tally(counted.filter(g => g.level === l)) })),
+  };
+}
+
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
+const button = (cls, text, onclick) => Object.assign(el('button', cls, text), { type: 'button', onclick });
+const levelName = l => DIFFICULTY_PRESETS[l]?.name || '';
+
+function draw(panel) {
+  const list = games();
+  const s = stats(list);
+  const head = el('div', 'ch-h-head');
+  head.append(el('strong', '', 'History & stats'), button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
+  const body = [head];
+  if (!list.length) {
+    body.push(el('p', 'ch-h-empty', 'No finished Challenger games yet.'));
+    panel.replaceChildren(...body);
+    return;
+  }
+  const grid = el('div', 'ch-h-grid');
+  for (const [label, value] of [['Played', s.played], ['Won', s.win], ['Drawn', s.draw], ['Lost', s.loss],
+    ['Win streak', s.streak], ['Best streak', s.best], ['Average moves', s.length]]) {
+    const cell = el('div', 'ch-h-cell');
+    cell.append(el('b', '', value), el('span', '', label));
+    grid.append(cell);
+  }
+  body.push(grid, el('p', '', `Mutations: ${s.kinds.add} added · ${s.kinds.del} removed · ${s.kinds.swap} swapped`));
+  if (s.common) body.push(el('p', '', `Most common: ${s.common}`));
+  if (s.levels.length) {
+    body.push(el('h4', '', 'By level (won · drawn · lost)'));
+    for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
+  }
+  body.push(el('h4', '', 'Games'));
+  for (const g of [...list].reverse()) {
+    const row = el('div', 'ch-h-game');
+    const when = new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const who = g.assist === null ? '' : ` · engine played your side (${levelName(g.assist)})`;
+    row.append(
+      el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]),
+      el('span', '', ` · ${g.reason} · ${when}`),
+      el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
+        `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}${who}${g.counted ? '' : ' · not counted'}`));
+    body.push(row);
+  }
+  const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => {
+    if (clear.dataset.sure) {
+      try { localStorage.removeItem(KEY); } catch (error) { /* storage unavailable */ }
+      draw(panel);
+      return;
+    }
+    clear.dataset.sure = '1';
+    clear.textContent = 'Tap again to delete all';
+  });
+  body.push(clear);
+  panel.replaceChildren(...body);
+}
+
+addEventListener('DOMContentLoaded', () => {
+  const pick = document.querySelector('#setup-overlay .ch-pick');
+  if (!pick) return;
+  const css = el('style');
+  css.textContent = `
+    .ch-h-open{display:block;width:100%;margin-top:.7rem}
+    .ch-h-btn{font:inherit;color:inherit;font-size:.85rem;padding:.5rem .9rem;border-radius:12px;cursor:pointer;
+      border:2px solid rgba(245,166,35,.45);background:rgba(255,255,255,.06);-webkit-tap-highlight-color:transparent}
+    #ch-history{position:fixed;inset:0;z-index:2000;overflow-y:auto;background:#1b1430;color:#fff;font-size:.85rem;
+      padding:calc(1rem + env(safe-area-inset-top,0px)) 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+    #ch-history[hidden]{display:none}
+    #ch-history>*{max-width:32rem;margin-left:auto;margin-right:auto}
+    #ch-history p{margin-top:.5rem;margin-bottom:.5rem}
+    #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
+    .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
+    .ch-h-empty{text-align:center;opacity:.75}
+    .ch-h-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.8rem}
+    .ch-h-cell{display:flex;flex-direction:column;align-items:center;text-align:center;padding:.5rem .2rem;
+      border-radius:10px;background:rgba(255,255,255,.07);font-size:.7rem}
+    .ch-h-cell b{font-size:1.2rem}
+    .ch-h-game{padding:.5rem .6rem;margin-bottom:.4rem;border-radius:10px;background:rgba(255,255,255,.05);line-height:1.5}
+    .ch-h-win{color:#3ddc84}.ch-h-loss{color:#ff6b78}.ch-h-draw{color:#f5c542}
+    #ch-history .ch-h-clear{display:block;margin-top:1rem}`;
+  document.head.append(css);
+  const panel = el('div');
+  panel.id = 'ch-history';
+  panel.hidden = true;
+  document.body.append(panel);
+  pick.append(button('ch-h-btn ch-h-open', 'History & stats', () => { draw(panel); panel.hidden = false; }));
+});

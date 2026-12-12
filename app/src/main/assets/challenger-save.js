@@ -1,6 +1,8 @@
 // Saves the Challenger game in progress and puts it back on the owner's tap (DECISIONS.md 65).
 // One game, Challenger Mode only, kept in the page's local storage. The record is the move list, the mutations and
 // the state of the loop: the game is played again silently from it. Challenger page only.
+import { archive } from './challenger-history.js';
+
 const KEY = 'pd_challenger_save_v1';
 
 let rec = null;       // the game being recorded: { plies, events, checked }
@@ -63,11 +65,28 @@ window.updatePlayerBars = function (...args) {
 const pageActionBtns = window.updateGameActionBtns;
 window.updateGameActionBtns = function (...args) {
   const out = pageActionBtns.apply(this, args);
-  if (rec && customGameOver) clear(); // a finished game is not resumed
+  if (rec && customGameOver) { // a finished game goes to the history and is not resumed
+    const done = recKey === moveHistory ? rec : null;
+    clear();
+    // The page can call this before it has set the winner (Resign), so the game is kept once it has finished.
+    if (done) setTimeout(() => archive(done), 0);
+  }
   return out;
 };
 
 // The loop reports a mutation made and a Black move whose check has finished.
+// Who made the move, and the engine's level for it (kept for the history, DECISIONS.md 69).
+const pageLogMove = window._logMove;
+window._logMove = function (entry, ...rest) {
+  const out = pageLogMove.call(this, entry, ...rest);
+  if (!restoring && rec && recKey === moveHistory && rec.plies.length) {
+    const ply = rec.plies[rec.plies.length - 1];
+    ply[3] = entry.by === 'user' ? 1 : 0;
+    ply[4] = entry.side === playerColor ? riggerPlayerDifficulty : selectedDifficulty;
+  }
+  return out;
+};
+
 window.pdNoteEvent = result => {
   if (!rec || recKey !== moveHistory) return;
   rec.events.push({ at: moveHistory.length, fen: result.fen, event: result.event });
