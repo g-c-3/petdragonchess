@@ -495,6 +495,7 @@ mo.observe(document.body,{childList:true,subtree:true,characterData:true});});mo
 <script src="challenger-position.js"></script>
 <script defer src="challenger-screen.js"></script>
 <script type="module" src="challenger-loop.js"></script>
+<script type="module" src="challenger-save.js"></script>
 <script>const _dragonPkgUrl=new URL('./pkg/pet_dragon.js',document.baseURI).href;window.petDragonReadyPromise=import(_dragonPkgUrl).then(async(mod)=>{await mod.default();window.PetDragon={engine_name:mod.engine_name,engine_version:mod.engine_version,new_game:mod.new_game,legal_moves_from_fen:mod.legal_moves_from_fen,};});const _dragonWorkerSrc=`
 let ready = false;
 let _searchFromFenWithEval = null;

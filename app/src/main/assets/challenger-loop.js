@@ -7,6 +7,21 @@ let game = null;
 let key = null;      // the page's moveHistory array: a new array means a new game
 let pending = null;  // the running check after a Black move
 let warned = false;  // the next check makes an event
+let draws = 0;       // gaps drawn after the first, so a saved game can draw them again
+
+// Copies of the page's boards and the squares that differ, for the animations and for a resumed game.
+const copy = board => board.map(p => p ? Object.assign({}, p) : null);
+const squares = board => Array.from(board, p => p ? p.color + p.type : '');
+const diff = (a, b) => squares(b).flatMap((v, i) => v === squares(a)[i] ? []
+  : [{ sq: 'abcdefgh'[i % 8] + (8 - (i >> 3)), from: squares(a)[i], to: v }]);
+
+function newGame(seed) {
+  game = new ChallengerGame(seed, engine);
+  draws = 0;
+  const scheduler = game.scheduler;
+  const done = scheduler.eventDone.bind(scheduler);
+  scheduler.eventDone = () => { draws++; return done(); };
+}
 
 // The page's setEngineStatus shows fixed texts only, and sets "Thinking..." again after a move:
 // "Mutating..." is held until the check ends.
@@ -69,6 +84,7 @@ window.checkGameOver = function (...args) {
       extraFreeze = 0;
       if (!autoPlayEnabled && customTurn === playerColor) engineThinking = false;
       window.updateGameActionBtns(); // Resign was drawn while the board was locked
+      window.pdChecked();
     });
   }
   return out;
@@ -120,6 +136,49 @@ function noteRemoved(event, snap) {
   removed.push({ snap, color: 'w', type, n }, { snap: snap + 1, color: 'b', type, n });
 }
 
+// A saved game goes back in through these (DECISIONS.md 65).
+window.pdLoopState = () => game && key === moveHistory
+  ? { seed: game.seed, draws, counter: game.scheduler.counter, events: game.events, bias: game.bias,
+      postponed: game.postponed, warned }
+  : null;
+window.pdLoopRestore = state => {
+  key = moveHistory;
+  engine = engine || createEvalEngine();
+  pending = null;
+  holding = false;
+  warned = false;
+  game = null;
+  if (!state) return; // no check has run yet: the next one starts the game
+  newGame(state.seed);
+  for (let i = 0; i < state.draws; i++) game.scheduler.eventDone();
+  draws = state.draws;
+  game.scheduler.counter = state.counter;
+  game.events = state.events;
+  game.bias = state.bias;
+  game.postponed = state.postponed;
+  warned = state.warned;
+};
+// A mutation of the saved game, made again without animation: the changes of the live path below.
+window.pdRestoreEvent = ev => {
+  const before = copy(customBoard);
+  const after = boardStateFromFen(ev.fen);
+  const half = before.map((p, i) => (p && p.color === 'w') || (after[i] && after[i].color === 'w') ? copy([after[i]])[0] : p);
+  const at = boardSnapshots.length;
+  customBoard = half;
+  lastMove = null;
+  challengerLoadPosition(ev.fen);
+  customInCheck = isInCheck(customBoard, customTurn);
+  for (const board of [half, customBoard]) {
+    boardSnapshots.push(copy(board));
+    snapshotMoves.push(null);
+    snapshotChecks.push({ inCheck: false, turn: 'w' });
+  }
+  snapshotChecks[snapshotChecks.length - 1] = { inCheck: customInCheck, turn: customTurn };
+  noteRemoved(ev.event, at);
+  logMutation(ev.event, ev.fen);
+  tell({ type: 'restore', event: ev.event, snap: at, marks: [diff(before, half), diff(half, customBoard)] });
+};
+
 // One line in the page's move log per mutation, so the log explains the changed board (DECISIONS.md 58).
 const LOG_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
 function logMutation(event, fen) {
@@ -135,7 +194,7 @@ async function afterBlack(history) {
     key = history;
     engine = engine || createEvalEngine();
     warned = false;
-    game = new ChallengerGame(String(Date.now()) + Math.random(), engine);
+    newGame(String(Date.now()) + Math.random());
   }
   const current = game;
   const fen = boardStateToFen(customBoard, 'w').split(' ').slice(0, 3)
@@ -164,15 +223,10 @@ async function afterBlack(history) {
   if (result.postponed) tell({ type: 'wait' });
   if (result.type !== 'event') { setEngineStatus('ready'); return; }
   // A mutation is its own turn: White's change, then Black's (DECISIONS.md 56).
-  const copy = board => board.map(p => p ? Object.assign({}, p) : null);
-  const squares = board => Array.from(board, p => p ? p.color + p.type : '');
   const before = copy(customBoard);
   if (viewIndex !== -1) navLast(); // leave replay before the board changes
   const after = boardStateFromFen(result.fen);
   const half = before.map((p, i) => (p && p.color === 'w') || (after[i] && after[i].color === 'w') ? copy([after[i]])[0] : p);
-  // Changed squares with the piece before and after ('' for empty), for the animations.
-  const diff = (a, b) => squares(b).flatMap((v, i) => v === squares(a)[i] ? []
-    : [{ sq: 'abcdefgh'[i % 8] + (8 - (i >> 3)), from: squares(a)[i], to: v }]);
   const step = board => {
     boardSnapshots.push(copy(board));
     snapshotMoves.push(null);
@@ -192,6 +246,7 @@ async function afterBlack(history) {
   snapshotChecks[snapshotChecks.length - 1] = { inCheck: customInCheck, turn: customTurn };
   renderBoard();
   noteRemoved(result.event, at);
+  window.pdNoteEvent(result);
   updatePlayerBars();
   updateNavButtons();
   pageCheckGameOver();

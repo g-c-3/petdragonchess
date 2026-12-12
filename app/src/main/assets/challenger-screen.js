@@ -175,6 +175,12 @@
     const short = kind === 'add' ? `+ ${names[0]}` : kind === 'del' ? `− ${names[0]}` : names.join(' ⇄ ');
     const text = '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}`
       : `Swapped: ${names.join(' and ')}`);
+    if (detail.type === 'restore') { // a resumed game: the lines and replay marks only
+      steps.set(detail.snap, { marks: detail.marks[0], text, first: true });
+      steps.set(detail.snap + 1, { marks: detail.marks[1], text, first: false });
+      lines.push({ at: moveHistory.length, text: short, kind, names });
+      return;
+    }
     steps.set(detail.snap, { marks: detail.marks, text, first: detail.type === 'side' });
     if (detail.type === 'side') {
       note(text, 2 * 1500); // the large caption stays for both steps
