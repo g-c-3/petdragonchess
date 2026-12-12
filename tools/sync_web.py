@@ -3,8 +3,7 @@
 
 Usage: sync_web.py --index <engine web/index.html> --pkg <dir with pet_dragon.js and pet_dragon_bg.wasm>
 
-Writes app/src/main/assets/index.html (patched copy), challenger.html (the same page with Stockfish and the standard
-start position, DECISIONS.md 39) and assets/pkg/. Every patch asserts the exact number of matches, so a changed page
+Writes app/src/main/assets/index.html (patched copy, both game modes, DECISIONS.md 55, 68) and assets/pkg/. Every patch asserts the exact number of matches, so a changed page
 fails loudly instead of shipping half patched. The written pages are minified last (whitespace and comments only, no
 renaming; DECISIONS.md 48). Needs the pip packages rjsmin and rcssmin; build-time only, not part of the APK.
 """
@@ -88,19 +87,6 @@ def minify_page(src: str) -> str:
     return out
 
 
-def challenger_page(src: str) -> str:
-    src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
-                '<script src="challenger-position.js"></script>\n'
-                '<script defer src="challenger-screen.js"></script>\n'
-                '<script type="module" src="challenger-loop.js"></script>\n'
-                '<script type="module" src="challenger-save.js"></script>\n' + CH_SCRIPT_AT, 1)
-    src = patch(src, CH_SPAWN, "  function _spawnDragonWorker() { return window.challengerSpawnEngine(); }\n"
-                "  function _pdWorkerUnused() {", 1)
-    src = patch(src, CH_CHAOS, f"function generateChaosFen() {{ return '{CH_START_FEN}'; }}\n"
-                "function _chaosFenUnused() {", 1)
-    return src
-
-
 def one_page(src: str) -> str:
     """index.html swaps engine and opening in place (DECISIONS.md 55)."""
     src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
@@ -171,7 +157,6 @@ def main() -> None:
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
                 '<script src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")
-    (ASSETS / "challenger.html").write_text(minify_page(challenger_page(src)), encoding="utf8")
 
     pkg = ASSETS / "pkg"
     pkg.mkdir(parents=True, exist_ok=True)

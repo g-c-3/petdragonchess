@@ -71,7 +71,7 @@ const pageEngineMove = window.engineMove;
 const tell = detail => window.dispatchEvent(new CustomEvent('challenger', { detail }));
 
 // On the main page the loop acts only in Challenger Mode (DECISIONS.md 55).
-const active = () => window.chMode || location.pathname.endsWith('challenger.html');
+const active = () => !!window.chMode;
 
 window.checkGameOver = function (...args) {
   const out = pageCheckGameOver.apply(this, args);
