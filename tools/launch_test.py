@@ -95,6 +95,18 @@ def wait_for(word, timeout):
     return None, nodes
 
 
+def wait_for_cards(word, timeout):
+    """Wait for a mode card. A tap meant for an isn't-responding dialog can land on a card once the dialog has gone;
+    only after such a dialog, go back to the cards with the Mode button (NOTES.md 48)."""
+    hit, nodes = wait_for(word, timeout)
+    back = None if hit else find(nodes, "\u2039 Mode")
+    if back and DIALOG_TAPS[0]:
+        tap(back[1])
+        note("warning", "back to the mode cards", "a mode was chosen after a system dialog, tapped Mode")
+        hit, nodes = wait_for(word, timeout)
+    return hit, nodes
+
+
 def tap(point):
     adb("shell", "input", "tap", str(point[0]), str(point[1]))
 
@@ -131,7 +143,7 @@ def main():
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
     note("notice", "emulator launch", "am start: %s (emulator timing, not a phone measurement)" % times)
 
-    card, nodes = wait_for("Chaos Mode", PAGE_TIMEOUT)
+    card, nodes = wait_for_cards("Chaos Mode", PAGE_TIMEOUT)
     if not card:
         fail("Mode cards not shown", nodes)
     open_setup(card, "Chaos Mode", variant)
@@ -139,7 +151,7 @@ def main():
     # Challenger page (DECISIONS.md 52): fresh start, switch mode on the card, same check.
     adb("shell", "pm", "clear", APP)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    mode, nodes = wait_for("Challenger Mode", PAGE_TIMEOUT)
+    mode, nodes = wait_for_cards("Challenger Mode", PAGE_TIMEOUT)
     if not mode:
         fail("Mode choice not shown", nodes)
     open_setup(mode, "Challenger Mode", variant + " challenger")
