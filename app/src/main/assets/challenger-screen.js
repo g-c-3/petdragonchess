@@ -245,6 +245,11 @@
     .ch-mut-list{font-size:.7rem;color:#c8c8dc;text-align:center}`;
   document.head.appendChild(share);
   const START_LABEL = 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';
+  const LETTER = { pawn: 'P', knight: 'N', bishop: 'B', rook: 'R', queen: 'Q', king: 'K' };
+  function mutationChips() { // the mutations as piece letters, for the share card's tiles (DECISIONS.md 70)
+    const own = history === moveHistory ? lines.filter(l => l.kind) : [];
+    return own.map(l => ({ kind: l.kind, types: l.names.map(n => LETTER[String(n).toLowerCase()] || 'P') }));
+  }
   function mutationLines() {
     const own = history === moveHistory ? lines.filter(l => l.kind) : [];
     if (!own.length) return ['⚡ No mutations this game'];
@@ -270,8 +275,9 @@
     const out = pageCapture.apply(this, args);
     if (window.chMode && _shareData) {
       _shareData.startBoard = customBoard.map(p => p ? { color: p.color, type: p.type } : null);
-      _shareData.boardLabel = 'THE GAME ENDED IN THIS POSITION';
+      _shareData.boardLabel = '';
       _shareData.mutLines = mutationLines();
+      _shareData.mutChips = mutationChips();
     }
     return out;
   };

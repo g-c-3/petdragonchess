@@ -45,7 +45,7 @@ CH_SCRIPT_AT = "<script>\n  const _dragonPkgUrl"
 CH_SPAWN = "  function _spawnDragonWorker() {"
 CH_CHAOS = "function generateChaosFen() {"
 CH_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
-SHARE_MUT_DRAW = "  if (d.mutLines) {\n    ctx.textAlign = 'center';\n    ctx.textBaseline = 'middle';\n    d.mutLines.forEach((ln, i) => {\n      ctx.fillStyle = i === 0 ? '#f5c542' : 'rgba(200,200,220,0.75)';\n      ctx.font = `${i === 0 ? 'bold ' : ''}${(i === 0 ? 9 : 8) * S}px Arial, sans-serif`;\n      ctx.fillText(ln, W / 2, y + (i * 11 + 7) * S);\n    });\n    y += MUT_H;\n  }\n"
+SHARE_MUT_DRAW = "  if (d.mutLines) y += await window.pdShareChips(ctx, d, { W, S, PAD, y, roundRect });\n"
 
 
 # The engine-assist switch cancels any running search when switched off, the opponent's own included.
@@ -92,6 +92,7 @@ def one_page(src: str) -> str:
     src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
                 '<script src="challenger-position.js"></script>\n'
                 '<script defer src="challenger-screen.js"></script>\n'
+                '<script defer src="share-card.js"></script>\n'
                 '<script type="module" src="challenger-loop.js"></script>\n'
                 '<script type="module" src="challenger-save.js"></script>\n' + CH_SCRIPT_AT, 1)
     src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();", 1)
@@ -148,12 +149,29 @@ def main() -> None:
     # Share card (DECISIONS.md 60): Challenger games add the final position and a mutation summary through
     # _shareData.boardLabel and .mutLines; other games leave both unset and look as before.
     src = patch(src, "  const GAP       = 10 * S;\n",
-                "  const GAP       = 10 * S;\n  const MUT_H     = d.mutLines ? (d.mutLines.length * 11 + 6) * S : 0;\n", 1)
+                "  const GAP       = 10 * S;\n  const MUT_H     = d.mutLines ? window.pdShareChipsHeight(d, W, S) : 0;\n", 1)
     src = patch(src, "LABEL_H + BOARD_H + GAP + LINK_H + FOOTER_H + PAD;",
                 "LABEL_H + BOARD_H + GAP + LINK_H + FOOTER_H + PAD + MUT_H;", 1)
     src = patch(src, "  y += STATS_H + GAP;\n", "  y += STATS_H + GAP;\n" + SHARE_MUT_DRAW, 1)
     src = patch(src, "const labelText = 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';",
                 "const labelText = d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';", 1)
+    # Share card (DECISIONS.md 70): title and result on one line, stat fonts, no label for Challenger.
+    start = "  ctx.fillStyle = '#e8e8e8';\n  ctx.font = `bold ${14 * S}px Arial, sans-serif`;"
+    end = "  y += BADGE_H + GAP;"
+    if src.count(start) != 1 or src.count(end) != 1:
+        sys.exit("share card header block not found once")
+    i = src.index(start)
+    src = src[:i] + ("  await window.pdShareHead(ctx, d, dragonLogo, { W, S, PAD, y, TITLE_H, roundRect });\n"
+                     "  y += TITLE_H + GAP;") + src[src.index(end, i) + len(end):]
+    src = patch(src, "TITLE_H + GAP + BADGE_H + GAP + STATS_H", "TITLE_H + GAP + STATS_H", 1)
+    src = patch(src, "ctx.font = `bold ${valFontSize}px Arial, sans-serif`;",
+                "ctx.font = `500 ${valFontSize * 1.35}px \"DM Sans\", Arial, sans-serif`;", 1)
+    src = patch(src, "ctx.font = `${8 * S}px Arial, sans-serif`;\n    ctx.fillText(st.lbl.toUpperCase()",
+                "ctx.font = `500 ${7.5 * S}px \"DM Sans\", Arial, sans-serif`;\n    ctx.fillText(st.lbl.toUpperCase()", 1)
+    src = patch(src, "  const LABEL_H   = 22 * S;", "  const LABEL_H   = d.boardLabel === '' ? 6 * S : 22 * S;", 1)
+    src = patch(src, "const labelText = d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';",
+                "const labelText = d.boardLabel === '' ? '' : (d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION');", 1)
+    src = patch(src, "  ctx.fillText(labelText, W / 2, labelY);", "  if (labelText) ctx.fillText(labelText, W / 2, labelY);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
                 '<script src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")
