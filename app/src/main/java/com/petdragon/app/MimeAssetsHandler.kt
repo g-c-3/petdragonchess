@@ -9,6 +9,11 @@ import java.io.IOException
  * Serves files from the app's assets/ folder with correct MIME types.
  * The stock AssetsPathHandler doesn't know ".wasm" (needed for streaming
  * compile) or reliably return "text/javascript" for ES modules.
+ *
+ * Every answer also carries the two headers that make the page cross-origin isolated
+ * (DECISIONS.md 80). The Nightwing engine runs several threads and needs that; the
+ * headers only tighten the page (nothing from another origin may load into it), and
+ * the app loads nothing from another origin.
  */
 class MimeAssetsHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
 
@@ -36,6 +41,14 @@ class MimeAssetsHandler(private val context: Context) : WebViewAssetLoader.PathH
             else -> "application/octet-stream"
         }
         val encoding = if (mime.startsWith("text/") || mime == "application/json") "utf-8" else null
-        return WebResourceResponse(mime, encoding, stream)
+        return WebResourceResponse(mime, encoding, stream).apply { responseHeaders = ISOLATION_HEADERS }
+    }
+
+    private companion object {
+        val ISOLATION_HEADERS = mapOf(
+            "Cross-Origin-Opener-Policy" to "same-origin",
+            "Cross-Origin-Embedder-Policy" to "require-corp",
+            "Cross-Origin-Resource-Policy" to "same-origin",
+        )
     }
 }

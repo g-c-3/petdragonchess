@@ -1,0 +1,8 @@
+Nightwing 13.1.7 (chess engine, UCI)
+Copyright (C) 2026 Gokul Chandar
+Licensed under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later).
+Source: https://github.com/g-c-3/nightwing
+Its own third-party notices are in THIRD_PARTY_NOTICES_NIGHTWING.md in the app repository root.
+
+nightwing.wasm is the engine as built from that source with Emscripten. nightwing.js is the Emscripten loader with one
+change: its two browser-version checks, which stop it in every Chrome, are switched off (tools/sync_nightwing.py).
