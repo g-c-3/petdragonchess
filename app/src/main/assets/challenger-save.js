@@ -8,6 +8,7 @@ const KEY = 'pd_challenger_save_v1';
 let rec = null;       // the game being recorded: { plies, events, checked }
 let recKey = null;    // the page's moveHistory array the record belongs to
 let restoring = false;
+let replayKey = null;  // the moveHistory array of a game shown from the history: it has nothing to share
 
 const read = () => {
   try {
@@ -65,6 +66,7 @@ window.updatePlayerBars = function (...args) {
 const pageActionBtns = window.updateGameActionBtns;
 window.updateGameActionBtns = function (...args) {
   const out = pageActionBtns.apply(this, args);
+  if (replayKey === moveHistory) document.getElementById('share-game-btn').style.display = 'none';
   if (rec && customGameOver) { // a finished game goes to the history and is not resumed
     const done = recKey === moveHistory ? rec : null;
     clear();
@@ -105,6 +107,70 @@ addEventListener('pagehide', save);
 window.pdSavedGame = () => {
   const s = read();
   return s && { plies: s.plies.length, color: s.color };
+};
+
+// A finished game from the history is played again silently and opened at its first position, ready for the
+// page's own replay buttons (DECISIONS.md 71). Nothing is saved or counted; a saved game in progress stays.
+window.pdReplayGame = function (g) {
+  if (!g || !Array.isArray(g.plies) || !g.plies.length) return;
+  restoring = true;
+  try {
+    window.pdSetChallenger(true);
+    selectedDifficulty = g.level;
+    setupColor = g.color === 'w' ? 'white' : 'black';
+    selectedTimeMinutes = 0;
+    setupStart();
+    clockEnabled = false;
+    const eventAt = new Map((g.record || []).map(e => [e.at, e]));
+    g.plies.forEach(([from, to, promo], i) => {
+      if (eventAt.has(i)) window.pdRestoreEvent(eventAt.get(i));
+      const mover = customTurn;
+      const san = applyCustomMove(from, to, promo || null);
+      lastMove = { from, to };
+      moveHistory.push(san);
+      _logMove({
+        moveNumber: fullmoveNumber, side: mover, by: mover === g.color ? 'user' : 'engine', san,
+        uci: from + to + (promo || ''), eval: null, depth: null,
+      });
+      if (customTurn === 'b') fullmoveNumber++;
+      customTurn = customTurn === 'w' ? 'b' : 'w';
+      recordPosition();
+      customInCheck = isInCheck(customBoard, customTurn);
+      snapBoard();
+    });
+    if (eventAt.has(g.plies.length)) window.pdRestoreEvent(eventAt.get(g.plies.length));
+    window.pdLoopRestore(null);
+    rec = null;
+    recKey = null;
+    replayKey = moveHistory;
+    // The game is over: no clock, no opponent, only the share button and the replay buttons.
+    customGameOver = true;
+    gameOverWinner = g.result === 'draw' ? null : g.result === 'win' ? g.color : (g.color === 'w' ? 'b' : 'w');
+    gameOverReasonText = g.reason;
+    recordStat('draw'); // clears the page's "game in progress" flag
+    stopClock();
+    initClocks();
+    _releaseWakeLock();
+    engineThinking = false;
+    setEngineStatus('ready');
+    const msg = document.getElementById('game-msg');
+    msg.textContent = `Replay · ${{ win: 'You won', draw: 'Draw', loss: 'You lost' }[g.result]} · ${g.reason}`;
+    msg.className = 'game-msg show ' + (g.result === 'draw' ? 'draw' : g.result === 'win' ? 'win' : 'lose');
+    selectedSq = null;
+    legalMoves = [];
+    renderBoard();
+    updateMoveList();
+    updatePlayerBars();
+    updateGameActionBtns();
+    showSnapshot(0);
+    updateNavButtons();
+  } catch (error) {
+    console.warn('Challenger replay failed:', error);
+    location.reload(); // back to a clean start; a saved game in progress is untouched
+    return;
+  } finally {
+    restoring = false;
+  }
 };
 
 window.pdResumeGame = function () {

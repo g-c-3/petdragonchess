@@ -126,6 +126,9 @@ function draw(panel) {
       el('span', '', ` · ${g.reason} · ${when}`),
       el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
         `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}${who}${g.counted ? '' : ' · not counted'}`));
+    if (Array.isArray(g.plies) && g.plies.length) {
+      row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
+    }
     body.push(row);
   }
   const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => {
@@ -162,6 +165,7 @@ addEventListener('DOMContentLoaded', () => {
       border-radius:10px;background:rgba(255,255,255,.07);font-size:.7rem}
     .ch-h-cell b{font-size:1.2rem}
     .ch-h-game{padding:.5rem .6rem;margin-bottom:.4rem;border-radius:10px;background:rgba(255,255,255,.05);line-height:1.5}
+    #ch-history .ch-h-replay{display:block;margin-top:.4rem;padding:.35rem .8rem}
     .ch-h-win{color:#3ddc84}.ch-h-loss{color:#ff6b78}.ch-h-draw{color:#f5c542}
     #ch-history .ch-h-clear{display:block;margin-top:1rem}`;
   document.head.append(css);
