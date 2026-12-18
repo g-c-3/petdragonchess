@@ -45,7 +45,7 @@ const pageStartGame = window.startGame;
 window.startGame = function (...args) {
   if (!restoring && window.chMode) clear(); // a new Challenger game replaces the saved one; a Pet Dragon game keeps it
   const out = pageStartGame.apply(this, args);
-  if (window.chMode) { rec = { plies: [], events: [], checked: 0 }; recKey = moveHistory; }
+  if (window.chMode) { rec = { plies: [], events: [], checked: 0 }; recKey = moveHistory; window.pdBindSeed(); }
   return out;
 };
 
@@ -171,6 +171,17 @@ window.pdReplayGame = function (g) {
   } finally {
     restoring = false;
   }
+};
+
+// A new game with the code, level and side of a game from the history (DECISIONS.md 72). It replaces a saved game
+// like any new Challenger game; the history asks first.
+window.pdPlayCode = function (g) {
+  window.pdSetChallenger(true);
+  selectedDifficulty = g.level;
+  setupColor = g.color === 'w' ? 'white' : 'black';
+  selectedTimeMinutes = 0;
+  window.pdSetSeed(g.seed);
+  setupStart();
 };
 
 window.pdResumeGame = function () {

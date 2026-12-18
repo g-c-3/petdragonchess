@@ -20,7 +20,13 @@
     .ch-info{position:absolute;right:.6rem;top:50%;transform:translateY(-50%);width:2rem;height:2rem;border-radius:50%}
     .ch-about{margin:.5rem 0 0;padding:.8rem;border-radius:12px;background:rgba(0,0,0,.3);font-size:.85rem;line-height:1.45}
     .ch-chosen{display:flex;justify-content:space-between;align-items:center;margin:.4rem 0;font-weight:700}
-    .ch-chosen button{padding:.35rem .8rem;font-size:.8rem}`;
+    .ch-chosen button{padding:.35rem .8rem;font-size:.8rem}
+    .ch-code{margin:.6rem 0 0}
+    .ch-code[hidden]{display:none}
+    .ch-code input{box-sizing:border-box;width:100%;font:inherit;font-size:.9rem;color:inherit;padding:.6rem .8rem;border-radius:12px;
+      border:2px solid rgba(245,166,35,.45);background:rgba(255,255,255,.06);letter-spacing:.08em;text-transform:uppercase}
+    .ch-code input::placeholder{letter-spacing:0;text-transform:none;opacity:.6}
+    .ch-code small{display:block;min-height:1.1em;margin-top:.25rem;color:#ff6b78;font-size:.75rem}`;
   root.appendChild(css);
 
   const MODES = [
@@ -45,6 +51,13 @@
     const modal = document.querySelector('#setup-overlay .setup-modal');
     if (!modal) return;
     let challenger = false; // the choice on the cards
+    const codeRow = Object.assign(document.createElement('div'), { className: 'ch-code', hidden: true });
+    const codeBox = Object.assign(document.createElement('input'), { type: 'text', maxLength: 14, placeholder: 'Game code (optional)',
+      autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
+    codeBox.setAttribute('aria-label', 'Game code');
+    const codeNote = document.createElement('small');
+    codeBox.oninput = () => { codeNote.textContent = ''; };
+    codeRow.append(codeBox, codeNote);
     const label = el('span', '');
     const pick = el('div', 'ch-pick');
     for (const [value, title, mode, about] of MODES) {
@@ -57,6 +70,7 @@
       text.hidden = true;
       card.onclick = () => {
         challenger = value;
+        codeRow.hidden = !value;
         label.textContent = `${title} · ${mode}`;
         modal.classList.remove('ch-picking');
       };
@@ -86,8 +100,20 @@
     modal.classList.add('ch-picking', 'ch-ready');
     const start = modal.querySelector('.setup-start-btn');
     // Capture on the card: runs before the page's own Start Game handler.
+    start.before(codeRow);
     modal.addEventListener('click', e => {
       if (!start.contains(e.target)) return;
+      let code = null;
+      if (challenger && codeBox.value.trim()) {
+        code = window.pdNormalizeCode(codeBox.value);
+        if (!code) { // a code that cannot be used keeps the player on this screen
+          codeNote.textContent = 'A game code has 4 to 12 letters or digits.';
+          e.stopPropagation();
+          return;
+        }
+      }
+      window.pdSetSeed(code);
+      codeBox.value = '';
       window.pdSetChallenger(challenger);
       setTimeout(() => modal.classList.add('ch-picking'), 700);
     }, true);

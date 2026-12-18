@@ -46,6 +46,7 @@ export function summary(rec, game) {
     assist: mostPlayed(assist),
     counted,
     events: rec.events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]),
+    seed: game.seed || null,
     plies: rec.plies, // kept for replaying the game
     record: rec.events,
   };
@@ -55,7 +56,7 @@ export function archive(rec) {
   if (!rec.plies.length || gameOverReasonText === 'Aborted') return;
   const list = games();
   list.push(summary(rec, { at: Date.now(), color: playerColor, level: selectedDifficulty,
-    winner: gameOverWinner, reason: gameOverReasonText }));
+    winner: gameOverWinner, reason: gameOverReasonText, seed: window.pdGameSeed && window.pdGameSeed() }));
   while (list.length > KEEP) list.shift();
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (error) { /* storage full: this game is not kept */ }
 }
@@ -91,6 +92,21 @@ export function stats(list) {
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
 const button = (cls, text, onclick) => Object.assign(el('button', cls, text), { type: 'button', onclick });
 const levelName = l => DIFFICULTY_PRESETS[l]?.name || '';
+const isCode = c => typeof c === 'string' && /^[A-Z0-9]{8}$/.test(c);
+const shown = c => c.slice(0, 4) + '-' + c.slice(4);
+
+// Copies the code; the page is on its own origin, so the clipboard call is tried first, then the old way.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (error) { /* fall back */ }
+  const box = Object.assign(document.createElement('textarea'), { value: text });
+  box.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+  document.body.append(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (error) { /* not allowed */ }
+  box.remove();
+  return ok;
+}
 
 function draw(panel) {
   const list = games();
@@ -126,6 +142,25 @@ function draw(panel) {
       el('span', '', ` · ${g.reason} · ${when}`),
       el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
         `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}${who}${g.counted ? '' : ' · not counted'}`));
+    if (isCode(g.seed)) {
+      const line = el('div', 'ch-h-code');
+      line.append(el('span', '', 'Code '), el('b', '', shown(g.seed)));
+      const copy = button('ch-h-btn ch-h-small', 'Copy', async () => {
+        copy.textContent = await copyText(shown(g.seed)) ? 'Copied' : 'Not copied';
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+      });
+      const again = button('ch-h-btn ch-h-small', 'Play this code', () => {
+        if (window.pdSavedGame() && !again.dataset.sure) {
+          again.dataset.sure = '1';
+          again.textContent = 'Tap again: replaces saved game';
+          return;
+        }
+        panel.hidden = true;
+        window.pdPlayCode(g);
+      });
+      line.append(copy, again);
+      row.append(line);
+    }
     if (Array.isArray(g.plies) && g.plies.length) {
       row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
     }
@@ -165,6 +200,9 @@ addEventListener('DOMContentLoaded', () => {
       border-radius:10px;background:rgba(255,255,255,.07);font-size:.7rem}
     .ch-h-cell b{font-size:1.2rem}
     .ch-h-game{padding:.5rem .6rem;margin-bottom:.4rem;border-radius:10px;background:rgba(255,255,255,.05);line-height:1.5}
+    .ch-h-code{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.4rem}
+    .ch-h-code b{letter-spacing:.08em;font-size:.95rem}
+    #ch-history .ch-h-small{padding:.3rem .7rem;font-size:.8rem}
     #ch-history .ch-h-replay{display:block;margin-top:.4rem;padding:.35rem .8rem}
     .ch-h-win{color:#3ddc84}.ch-h-loss{color:#ff6b78}.ch-h-draw{color:#f5c542}
     #ch-history .ch-h-clear{display:block;margin-top:1rem}`;

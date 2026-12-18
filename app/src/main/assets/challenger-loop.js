@@ -9,6 +9,21 @@ let pending = null;  // the running check after a Black move
 let warned = false;  // the next check makes an event
 let draws = 0;       // gaps drawn after the first, so a saved game can draw them again
 
+// The game code is the seed: 8 letters and digits, short enough to read out and type (DECISIONS.md 72).
+// A code typed on the New Game card is used for the next game; a game without one gets a random code.
+const CODE_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0, 1, I, L, O
+let wanted = null;   // the typed code waiting for the next game
+let seedKey = null;  // the page's moveHistory array the code belongs to
+let seedCode = null;
+const makeCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), v => CODE_CHARS[v % 32]).join('');
+window.pdNormalizeCode = text => {
+  const code = String(text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code.length >= 4 && code.length <= 12 ? code : null;
+};
+window.pdSetSeed = code => { wanted = code || null; };
+window.pdBindSeed = () => { seedKey = moveHistory; seedCode = wanted || makeCode(); wanted = null; };
+window.pdGameSeed = () => seedKey === moveHistory ? seedCode : null;
+
 // Copies of the page's boards and the squares that differ, for the animations and for a resumed game.
 const copy = board => board.map(p => p ? Object.assign({}, p) : null);
 const squares = board => Array.from(board, p => p ? p.color + p.type : '');
@@ -150,6 +165,8 @@ window.pdLoopRestore = state => {
   game = null;
   if (!state) return; // no check has run yet: the next one starts the game
   newGame(state.seed);
+  seedKey = moveHistory;
+  seedCode = state.seed;
   for (let i = 0; i < state.draws; i++) game.scheduler.eventDone();
   draws = state.draws;
   game.scheduler.counter = state.counter;
@@ -194,7 +211,9 @@ async function afterBlack(history) {
     key = history;
     engine = engine || createEvalEngine();
     warned = false;
-    newGame(String(Date.now()) + Math.random());
+    seedCode = seedKey === history ? seedCode : makeCode();
+    seedKey = history;
+    newGame(seedCode);
   }
   const current = game;
   const fen = boardStateToFen(customBoard, 'w').split(' ').slice(0, 3)
