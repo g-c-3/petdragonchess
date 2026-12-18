@@ -45,6 +45,11 @@ CH_SCRIPT_AT = "<script>\n  const _dragonPkgUrl"
 CH_SPAWN = "  function _spawnDragonWorker() {"
 CH_CHAOS = "function generateChaosFen() {"
 CH_START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+# Pet Dragon opening: a stored opening is used once when set (replay, DECISIONS.md 76); the shuffle takes its random
+# numbers from window.pdChaosRandom when the app has set one (for a game code, not used yet), else from Math.random as before.
+PD_NEXT_FEN = "\n  if (window.pdNextFen) { const fen = window.pdNextFen; window.pdNextFen = null; return fen; }"
+PD_SHUFFLE = "      const j = Math.floor(Math.random() * (i + 1));\n      [arr[i], arr[j]] = [arr[j], arr[i]];"
+PD_SHUFFLE_SEEDED = "      const j = Math.floor((window.pdChaosRandom || Math.random)() * (i + 1));\n      [arr[i], arr[j]] = [arr[j], arr[i]];"
 SHARE_MUT_DRAW = "  if (d.mutLines) y += await window.pdShareChips(ctx, d, { W, S, PAD, y, roundRect });\n"
 
 
@@ -96,7 +101,8 @@ def one_page(src: str) -> str:
                 '<script type="module" src="challenger-loop.js"></script>\n'
                 '<script type="module" src="challenger-save.js"></script>\n' + CH_SCRIPT_AT, 1)
     src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();", 1)
-    src = patch(src, CH_CHAOS, CH_CHAOS + f"\n  if (window.chMode) return '{CH_START_FEN}';", 1)
+    src = patch(src, CH_CHAOS, CH_CHAOS + f"\n  if (window.chMode) return '{CH_START_FEN}';" + PD_NEXT_FEN, 1)
+    src = patch(src, PD_SHUFFLE, PD_SHUFFLE_SEEDED, 1)
     ready = "  _dragon = _spawnDragonWorker();\n  window.petDragonWorkerReadyPromise = _dragon.readyPromise;\n"
     src = patch(src, ready, ready +
                 "  window.pdSetChallenger = function (on) {\n"

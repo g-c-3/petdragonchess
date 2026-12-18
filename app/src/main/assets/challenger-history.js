@@ -1,4 +1,4 @@
-// Finished Challenger games and their statistics, kept on the phone (DECISIONS.md 69, spec 16).
+// Finished Challenger and Pet Dragon games and their statistics, kept on the phone (DECISIONS.md 69, spec 16).
 // Opened from the New Game card. Aborted and unfinished games are not kept.
 const KEY = 'pd_challenger_history_v1';
 const KEEP = 200; // oldest games drop off
@@ -46,6 +46,8 @@ export function summary(rec, game) {
     assist: mostPlayed(assist),
     counted,
     events: rec.events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]),
+    mode: rec.mode || 'ch',
+    start: rec.mode === 'pd' ? rec.startFen : undefined, // the opening of a Pet Dragon game, for the replay
     seed: game.seed || null,
     plies: rec.plies, // kept for replaying the game
     record: rec.events,
@@ -108,14 +110,21 @@ async function copyText(text) {
   return ok;
 }
 
+let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon
+
 function draw(panel) {
-  const list = games();
+  const list = games().filter(g => (g.mode || 'ch') === tab);
   const s = stats(list);
+  const challenger = tab === 'ch';
   const head = el('div', 'ch-h-head');
   head.append(el('strong', '', 'History & stats'), button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
-  const body = [head];
+  const tabs = el('div', 'ch-h-tabs');
+  for (const [id, label] of [['ch', 'Challenger'], ['pd', 'Pet Dragon']]) {
+    tabs.append(button('ch-h-btn ch-h-tab' + (id === tab ? ' ch-h-on' : ''), label, () => { tab = id; draw(panel); }));
+  }
+  const body = [head, tabs];
   if (!list.length) {
-    body.push(el('p', 'ch-h-empty', 'No finished Challenger games yet.'));
+    body.push(el('p', 'ch-h-empty', `No finished ${challenger ? 'Challenger' : 'Pet Dragon'} games yet.`));
     panel.replaceChildren(...body);
     return;
   }
@@ -126,8 +135,9 @@ function draw(panel) {
     cell.append(el('b', '', value), el('span', '', label));
     grid.append(cell);
   }
-  body.push(grid, el('p', '', `Mutations: ${s.kinds.add} added · ${s.kinds.del} removed · ${s.kinds.swap} swapped`));
-  if (s.common) body.push(el('p', '', `Most common: ${s.common}`));
+  body.push(grid);
+  if (challenger) body.push(el('p', '', `Mutations: ${s.kinds.add} added · ${s.kinds.del} removed · ${s.kinds.swap} swapped`));
+  if (challenger && s.common) body.push(el('p', '', `Most common: ${s.common}`));
   if (s.levels.length) {
     body.push(el('h4', '', 'By level (won · drawn · lost)'));
     for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
@@ -141,7 +151,7 @@ function draw(panel) {
       el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]),
       el('span', '', ` · ${g.reason} · ${when}`),
       el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
-        `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}${who}${g.counted ? '' : ' · not counted'}`));
+        `${challenger ? `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}` : 'Pet Dragon'}${who}${g.counted ? '' : ' · not counted'}`));
     if (isCode(g.seed)) {
       const line = el('div', 'ch-h-code');
       line.append(el('span', '', 'Code '), el('b', '', shown(g.seed)));
@@ -161,19 +171,22 @@ function draw(panel) {
       line.append(copy, again);
       row.append(line);
     }
-    if (Array.isArray(g.plies) && g.plies.length) {
+    if (Array.isArray(g.plies) && g.plies.length && (challenger || g.start)) {
       row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
     }
     body.push(row);
   }
   const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => {
-    if (clear.dataset.sure) {
-      try { localStorage.removeItem(KEY); } catch (error) { /* storage unavailable */ }
+    if (clear.dataset.sure) { // only the games of the mode shown
+      try {
+        const rest = games().filter(g => (g.mode || 'ch') !== tab);
+        if (rest.length) localStorage.setItem(KEY, JSON.stringify(rest)); else localStorage.removeItem(KEY);
+      } catch (error) { /* storage unavailable */ }
       draw(panel);
       return;
     }
     clear.dataset.sure = '1';
-    clear.textContent = 'Tap again to delete all';
+    clear.textContent = `Tap again to delete the ${challenger ? 'Challenger' : 'Pet Dragon'} games`;
   });
   body.push(clear);
   panel.replaceChildren(...body);
@@ -204,6 +217,9 @@ addEventListener('DOMContentLoaded', () => {
     .ch-h-code b{letter-spacing:.08em;font-size:.95rem}
     #ch-history .ch-h-small{padding:.3rem .7rem;font-size:.8rem}
     #ch-history .ch-h-replay{display:block;margin-top:.4rem;padding:.35rem .8rem}
+    .ch-h-tabs{display:flex;gap:.5rem;margin-top:.8rem}
+    #ch-history .ch-h-tab{flex:1;opacity:.6}
+    #ch-history .ch-h-on{opacity:1;border-color:#f5a623;background:rgba(245,166,35,.16)}
     .ch-h-win{color:#3ddc84}.ch-h-loss{color:#ff6b78}.ch-h-draw{color:#f5c542}
     #ch-history .ch-h-clear{display:block;margin-top:1rem}`;
   document.head.append(css);
@@ -211,5 +227,5 @@ addEventListener('DOMContentLoaded', () => {
   panel.id = 'ch-history';
   panel.hidden = true;
   document.body.append(panel);
-  pick.append(button('ch-h-btn ch-h-open', 'History & stats', () => { draw(panel); panel.hidden = false; }));
+  pick.append(button('ch-h-btn ch-h-open', 'History & stats', () => { tab = games().at(-1)?.mode || 'ch'; draw(panel); panel.hidden = false; })); // opens on the mode played last
 });

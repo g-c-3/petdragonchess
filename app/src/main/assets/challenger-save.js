@@ -46,7 +46,10 @@ const pageStartGame = window.startGame;
 window.startGame = function (...args) {
   if (!restoring && window.chMode) clear(); // a new Challenger game replaces the saved one; a Pet Dragon game keeps it
   const out = pageStartGame.apply(this, args);
-  if (window.chMode) { rec = { plies: [], events: [], checked: 0 }; recKey = moveHistory; window.pdBindSeed(); }
+  // Both modes are recorded for the history (DECISIONS.md 76); only Challenger is saved for Resume.
+  rec = { plies: [], events: [], checked: 0, mode: window.chMode ? 'ch' : 'pd', startFen: gameStartFen };
+  recKey = moveHistory;
+  if (window.chMode) window.pdBindSeed();
   return out;
 };
 
@@ -70,7 +73,7 @@ window.updateGameActionBtns = function (...args) {
   if (replayKey === moveHistory) document.getElementById('share-game-btn').style.display = 'none';
   if (rec && customGameOver) { // a finished game goes to the history and is not resumed
     const done = recKey === moveHistory ? rec : null;
-    clear();
+    if (done && done.mode === 'pd') { rec = null; recKey = null; } else clear(); // a Pet Dragon game keeps the saved Challenger game
     // The page can call this before it has set the winner (Resign), so the game is kept once it has finished.
     if (done) setTimeout(() => archive(done), 0);
   }
@@ -116,7 +119,10 @@ window.pdReplayGame = function (g) {
   if (!g || !Array.isArray(g.plies) || !g.plies.length) return;
   restoring = true;
   try {
-    window.pdSetChallenger(true);
+    const pd = g.mode === 'pd';
+    if (pd && !g.start) return;
+    window.pdSetChallenger(!pd);
+    window.pdNextFen = pd ? g.start : null; // the page starts from the stored opening
     selectedDifficulty = g.level;
     setupColor = g.color === 'w' ? 'white' : 'black';
     selectedTimeMinutes = 0;
