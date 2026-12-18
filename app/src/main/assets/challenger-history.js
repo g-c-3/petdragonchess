@@ -160,7 +160,7 @@ function draw(panel) {
         setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
       });
       const again = button('ch-h-btn ch-h-small', 'Play this code', () => {
-        if (challenger && window.pdSavedGame() && !again.dataset.sure) { // only a new Challenger game replaces the saved one
+        if (window.pdSavedGame(challenger ? 'ch' : 'pd') && !again.dataset.sure) { // a new game replaces the saved game of its mode
           again.dataset.sure = '1';
           again.textContent = 'Tap again: replaces saved game';
           return;

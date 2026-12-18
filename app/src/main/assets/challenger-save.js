@@ -1,33 +1,38 @@
-// Saves the Challenger game in progress and puts it back on the owner's tap (DECISIONS.md 65).
-// One game, Challenger Mode only, kept in the page's local storage. The record is the move list, the mutations and
+// Saves the game in progress and puts it back on the owner's tap (DECISIONS.md 65, 79).
+// One game per mode (Challenger, Pet Dragon), each kept in the page's local storage. The record is the move list, the mutations and
 // the state of the loop: the game is played again silently from it. Challenger page only.
 import { archive } from './challenger-history.js';
 
 const KEY = 'pd_challenger_save_v1';
+const KEY_PD = 'pd_petdragon_save_v1';
+const keyOf = mode => mode === 'pd' ? KEY_PD : KEY;
 
 let rec = null;       // the game being recorded: { plies, events, checked }
 let recKey = null;    // the page's moveHistory array the record belongs to
 let restoring = false;
 let replayKey = null;  // the moveHistory array of a game shown from the history: it has nothing to share
 
-const read = () => {
+const read = (mode = 'ch') => {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    return s && s.v === 1 && Array.isArray(s.plies) && s.plies.length ? s : null;
+    const s = JSON.parse(localStorage.getItem(keyOf(mode)));
+    return s && s.v === 1 && Array.isArray(s.plies) && s.plies.length && (mode !== 'pd' || s.start) ? s : null;
   } catch (error) { return null; }
 };
-const clear = () => {
+const clear = (mode = 'ch') => {
   rec = null;
   recKey = null;
-  try { localStorage.removeItem(KEY); } catch (error) { /* storage unavailable: nothing to keep */ }
+  try { localStorage.removeItem(keyOf(mode)); } catch (error) { /* storage unavailable: nothing to keep */ }
 };
 
 // The whole record is written in one call, so a stop at any moment leaves the old or the new record, never half.
 function save() {
-  if (restoring || !rec || recKey !== moveHistory || !window.chMode || customGameOver || !rec.plies.length) return;
+  if (restoring || !rec || recKey !== moveHistory || customGameOver || !rec.plies.length) return;
+  const pd = !window.chMode;
   try {
-    localStorage.setItem(KEY, JSON.stringify({
+    localStorage.setItem(keyOf(pd ? 'pd' : 'ch'), JSON.stringify({
       v: 1,
+      start: pd ? rec.startFen : undefined, // a Pet Dragon game starts from its own opening
+      seed: pd ? window.pdGameSeed() : undefined,
       difficulty: selectedDifficulty,
       playerLevel: riggerPlayerDifficulty, // the engine-assist side's own level (DECISIONS.md 73)
       color: playerColor,
@@ -35,7 +40,7 @@ function save() {
       plies: rec.plies,
       events: rec.events,
       // Black has moved and its check (warning, mutation) has not finished: it is run again on resume.
-      check: customTurn === 'w' && moveHistory.length > rec.checked,
+      check: !pd && customTurn === 'w' && moveHistory.length > rec.checked,
       loop: window.pdLoopState(),
       clocks: clockEnabled ? [clockPlayerSecs, clockEngineSecs] : null,
     }));
@@ -44,11 +49,11 @@ function save() {
 
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
-  if (!restoring && window.chMode) clear(); // a new Challenger game replaces the saved one; a Pet Dragon game keeps it
+  if (!restoring) clear(window.chMode ? 'ch' : 'pd'); // a new game replaces the saved game of its own mode
   const code = !restoring && !window.chMode ? window.pdPrepareOpening() : null; // a new Pet Dragon game: its opening comes from a code
   let out;
   try { out = pageStartGame.apply(this, args); } finally { if (code) window.pdChaosRandom = null; }
-  // Both modes are recorded for the history (DECISIONS.md 76); only Challenger is saved for Resume.
+  // Both modes are recorded for the history (DECISIONS.md 76) and saved for Resume (79).
   rec = { plies: [], events: [], checked: 0, mode: window.chMode ? 'ch' : 'pd', startFen: gameStartFen };
   recKey = moveHistory;
   if (window.chMode) window.pdBindSeed();
@@ -76,7 +81,7 @@ window.updateGameActionBtns = function (...args) {
   if (replayKey === moveHistory) document.getElementById('share-game-btn').style.display = 'none';
   if (rec && customGameOver) { // a finished game goes to the history and is not resumed
     const done = recKey === moveHistory ? rec : null;
-    if (done && done.mode === 'pd') { rec = null; recKey = null; } else clear(); // a Pet Dragon game keeps the saved Challenger game
+    clear(done?.mode || 'ch'); // the game is over: its saved copy goes, the other mode's stays
     // The page can call this before it has set the winner (Resign), so the game is kept once it has finished.
     if (done) setTimeout(() => archive(done), 0);
   }
@@ -111,8 +116,8 @@ window.pdChecked = () => {
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 addEventListener('pagehide', save);
 
-window.pdSavedGame = () => {
-  const s = read();
+window.pdSavedGame = (mode = 'ch') => {
+  const s = read(mode);
   return s && { plies: s.plies.length, color: s.color };
 };
 
@@ -194,12 +199,14 @@ window.pdPlayCode = function (g) {
   setupStart();
 };
 
-window.pdResumeGame = function () {
-  const s = read();
+window.pdResumeGame = function (mode = 'ch') {
+  const s = read(mode);
   if (!s) return;
+  const pd = mode === 'pd';
   restoring = true;
   try {
-    window.pdSetChallenger(true);
+    window.pdSetChallenger(!pd);
+    window.pdNextFen = pd ? s.start : null; // the page starts from the saved opening
     selectedDifficulty = s.difficulty;
     setupColor = s.color === 'w' ? 'white' : 'black';
     selectedTimeMinutes = s.minutes;
@@ -214,7 +221,7 @@ window.pdResumeGame = function () {
     clockEnabled = s.minutes > 0;
 
     // Play the game again the way the page itself does, without sound, animation or opponent.
-    const eventAt = new Map(s.events.map(e => [e.at, e]));
+    const eventAt = new Map((s.events || []).map(e => [e.at, e]));
     s.plies.forEach(([from, to, promo], i) => {
       if (eventAt.has(i)) window.pdRestoreEvent(eventAt.get(i));
       const mover = customTurn;
@@ -232,9 +239,11 @@ window.pdResumeGame = function () {
       snapBoard();
     });
     if (eventAt.has(s.plies.length)) window.pdRestoreEvent(eventAt.get(s.plies.length));
-    window.pdLoopRestore(s.loop);
+    window.pdLoopRestore(pd ? null : s.loop);
+    if (pd && s.seed) window.pdOpeningDone(s.seed); // the game keeps its code
 
-    rec = { plies: s.plies.slice(), events: s.events.slice(), checked: s.check ? s.plies.length - 1 : s.plies.length };
+    rec = { plies: s.plies.slice(), events: (s.events || []).slice(), checked: s.check ? s.plies.length - 1 : s.plies.length,
+      mode: pd ? 'pd' : 'ch', startFen: pd ? s.start : undefined };
     recKey = moveHistory;
     stopClock();
     initClocks(); // also hides the clocks of a game without time control
@@ -250,8 +259,8 @@ window.pdResumeGame = function () {
     updateNavButtons();
     updateGameActionBtns();
   } catch (error) {
-    console.warn('Challenger resume failed:', error);
-    clear();
+    console.warn('Resume failed:', error);
+    clear(mode);
     location.reload(); // back to a clean start
     return;
   } finally {

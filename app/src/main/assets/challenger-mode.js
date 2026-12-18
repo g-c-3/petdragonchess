@@ -79,13 +79,14 @@
       pick.append(row, text);
     }
     // A game in progress comes first (DECISIONS.md 65).
-    const saved = window.pdSavedGame && window.pdSavedGame();
-    if (saved) {
+    for (const [id, name] of [['pd', 'Pet Dragon'], ['ch', 'Challenger Mode']]) { // Challenger first, so it ends on top
+      const saved = window.pdSavedGame && window.pdSavedGame(id);
+      if (!saved) continue;
       const row = el('div', 'ch-row');
       const card = el('button', 'ch-card ch-resume', 'Resume game');
-      card.appendChild(el('small', '', `Challenger Mode · move ${Math.floor(saved.plies / 2) + 1} · ${saved.color === 'w' ? 'White' : 'Black'}`));
+      card.appendChild(el('small', '', `${name} · move ${Math.floor(saved.plies / 2) + 1} · ${saved.color === 'w' ? 'White' : 'Black'}`));
       card.onclick = () => {
-        window.pdResumeGame();
+        window.pdResumeGame(id);
         setTimeout(() => modal.classList.add('ch-picking'), 700);
       };
       row.append(card);
