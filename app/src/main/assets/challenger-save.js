@@ -29,6 +29,7 @@ function save() {
     localStorage.setItem(KEY, JSON.stringify({
       v: 1,
       difficulty: selectedDifficulty,
+      playerLevel: riggerPlayerDifficulty, // the engine-assist side's own level (DECISIONS.md 73)
       color: playerColor,
       minutes: selectedTimeMinutes,
       plies: rec.plies,
@@ -194,6 +195,12 @@ window.pdResumeGame = function () {
     setupColor = s.color === 'w' ? 'white' : 'black';
     selectedTimeMinutes = s.minutes;
     setupStart();
+    if (DIFFICULTY_PRESETS[s.playerLevel]) { // a game saved before this version has none: the assist side keeps the engine's level
+      const preset = DIFFICULTY_PRESETS[s.playerLevel];
+      riggerPlayerDifficulty = s.playerLevel;
+      playerEngineSkillLevel = preset.skill;
+      playerEngineMoveTime = _moveTimeFor(preset);
+    }
     selectedTimeMinutes = s.minutes;
     clockEnabled = s.minutes > 0;
 
