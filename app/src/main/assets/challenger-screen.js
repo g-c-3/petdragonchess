@@ -278,6 +278,8 @@
       _shareData.boardLabel = '';
       _shareData.mutLines = mutationLines();
       _shareData.mutChips = mutationChips();
+      const seed = window.pdGameSeed && window.pdGameSeed();
+      _shareData.code = /^[A-Z0-9]{8}$/.test(seed || '') ? seed.slice(0, 4) + '-' + seed.slice(4) : null; // DECISIONS.md 73
     }
     return out;
   };

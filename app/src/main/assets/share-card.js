@@ -43,7 +43,9 @@
     .pdc-badge{position:absolute;top:-6px;right:-6px;width:14px;height:14px;border-radius:50%;background:var(--k);
       color:#fff;font:700 10px/14px 'DM Sans',sans-serif;text-align:center;font-style:normal}
     .pdc-arrow{color:var(--k);font-size:16px;font-weight:700;width:20px;text-align:center}
-    .pdc-more{color:#c8c8dc;font-size:.7rem;align-self:center;padding:0 2px}`;
+    .pdc-more{color:#c8c8dc;font-size:.7rem;align-self:center;padding:0 2px}
+    .pdc-code{text-align:center;color:#c8c8dc;font-size:.7rem;letter-spacing:.04em;margin-top:6px}
+    .pdc-code b{color:#f2f2f2;letter-spacing:.08em}`;
   document.head.appendChild(css);
 
   function tileEl(letter, kind, d) {
@@ -105,6 +107,15 @@
       }
       box.append(row);
     }
+    if (box) {
+      box.querySelectorAll('.pdc-code').forEach(e => e.remove());
+      if (d.code) {
+        const line = document.createElement('div');
+        line.className = 'pdc-code';
+        line.append('Game code ', Object.assign(document.createElement('b'), { textContent: d.code }));
+        box.append(line);
+      }
+    }
     return out;
   };
 
@@ -155,7 +166,7 @@
     }
     return rows[0].length ? rows : [];
   }
-  window.pdShareChipsHeight = (d, W, S) => (16 + layout(d).length * (T + GAP) + 4) * S;
+  window.pdShareChipsHeight = (d, W, S) => (16 + layout(d).length * (T + GAP) + 4 + (d.code ? 12 : 0)) * S;
 
   function pieceImage(letter, px, d) {
     if (!_cdashIsSvgShape(d.pieceShape)) return Promise.resolve(null);
@@ -222,6 +233,11 @@
         x += (widthOf(c) + GAP) * S;
       }
       ty += (T + GAP) * S;
+    }
+    if (d.code) {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c8c8dc';
+      ctx.font = `500 ${8.5 * S}px "DM Sans", Arial, sans-serif`;
+      ctx.fillText(`Game code ${d.code}`, W / 2, ty + 2 * S);
     }
     return window.pdShareChipsHeight(d, W, S);
   };
