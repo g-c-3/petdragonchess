@@ -1,6 +1,7 @@
 // Connects the Challenger game loop to the page (DECISIONS.md 52). Challenger page only.
 import { ChallengerGame } from './challenger-game.js';
 import { createEvalEngine } from './challenger-filter.js';
+import { makeRng } from './challenger-mutate.js';
 
 let engine = null;
 let game = null;
@@ -23,6 +24,15 @@ window.pdNormalizeCode = text => {
 window.pdSetSeed = code => { wanted = code || null; };
 window.pdBindSeed = () => { seedKey = moveHistory; seedCode = wanted || makeCode(); wanted = null; };
 window.pdGameSeed = () => seedKey === moveHistory ? seedCode : null;
+// Pet Dragon: the code decides the opening. The page's opening shuffle draws from this stream while the game starts
+// (DECISIONS.md 77); pdOpeningDone ties the code to the new game.
+window.pdPrepareOpening = () => {
+  const code = wanted || makeCode();
+  wanted = null;
+  window.pdChaosRandom = makeRng(code, 0, 'opening').next;
+  return code;
+};
+window.pdOpeningDone = code => { window.pdChaosRandom = null; seedKey = moveHistory; seedCode = code; };
 
 // Copies of the page's boards and the squares that differ, for the animations and for a resumed game.
 const copy = board => board.map(p => p ? Object.assign({}, p) : null);

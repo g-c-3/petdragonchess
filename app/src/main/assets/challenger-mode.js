@@ -70,7 +70,7 @@
       text.hidden = true;
       card.onclick = () => {
         challenger = value;
-        codeRow.hidden = !value;
+        codeRow.hidden = false; // both modes take a game code
         label.textContent = `${title} · ${mode}`;
         modal.classList.remove('ch-picking');
       };
@@ -104,7 +104,7 @@
     modal.addEventListener('click', e => {
       if (!start.contains(e.target)) return;
       let code = null;
-      if (challenger && codeBox.value.trim()) {
+      if (codeBox.value.trim()) {
         code = window.pdNormalizeCode(codeBox.value);
         if (!code) { // a code that cannot be used keeps the player on this screen
           codeNote.textContent = 'A game code has 4 to 12 letters or digits.';
