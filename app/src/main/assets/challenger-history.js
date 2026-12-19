@@ -47,7 +47,7 @@ export function summary(rec, game) {
     counted,
     events: rec.events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]),
     mode: rec.mode || 'ch',
-    start: rec.mode === 'pd' ? rec.startFen : undefined, // the opening of a Pet Dragon game, for the replay
+    start: rec.mode !== 'ch' ? rec.startFen : undefined, // the opening of a Pet Dragon game, for the replay
     seed: game.seed || null,
     plies: rec.plies, // kept for replaying the game
     record: rec.events,
@@ -110,7 +110,8 @@ async function copyText(text) {
   return ok;
 }
 
-let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon
+let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon, 'cm' Champion
+const TAB_NAMES = { ch: 'Challenger', pd: 'Pet Dragon', cm: 'Champion' };
 
 function draw(panel) {
   const list = games().filter(g => (g.mode || 'ch') === tab);
@@ -119,12 +120,12 @@ function draw(panel) {
   const head = el('div', 'ch-h-head');
   head.append(el('strong', '', 'History & stats'), button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
   const tabs = el('div', 'ch-h-tabs');
-  for (const [id, label] of [['ch', 'Challenger'], ['pd', 'Pet Dragon']]) {
+  for (const [id, label] of Object.entries(TAB_NAMES)) {
     tabs.append(button('ch-h-btn ch-h-tab' + (id === tab ? ' ch-h-on' : ''), label, () => { tab = id; draw(panel); }));
   }
   const body = [head, tabs];
   if (!list.length) {
-    body.push(el('p', 'ch-h-empty', `No finished ${challenger ? 'Challenger' : 'Pet Dragon'} games yet.`));
+    body.push(el('p', 'ch-h-empty', `No finished ${TAB_NAMES[tab]} games yet.`));
     panel.replaceChildren(...body);
     return;
   }
@@ -151,7 +152,7 @@ function draw(panel) {
       el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]),
       el('span', '', ` · ${g.reason} · ${when}`),
       el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
-        `${challenger ? `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}` : 'Pet Dragon'}${who}${g.counted ? '' : ' · not counted'}`));
+        `${challenger ? `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}` : TAB_NAMES[tab]}${who}${g.counted ? '' : ' · not counted'}`));
     if (isCode(g.seed)) {
       const line = el('div', 'ch-h-code');
       line.append(el('span', '', 'Code '), el('b', '', shown(g.seed)));
@@ -186,7 +187,7 @@ function draw(panel) {
       return;
     }
     clear.dataset.sure = '1';
-    clear.textContent = `Tap again to delete the ${challenger ? 'Challenger' : 'Pet Dragon'} games`;
+    clear.textContent = `Tap again to delete the ${TAB_NAMES[tab]} games`;
   });
   body.push(clear);
   panel.replaceChildren(...body);

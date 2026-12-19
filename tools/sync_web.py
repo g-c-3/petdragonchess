@@ -95,19 +95,23 @@ def minify_page(src: str) -> str:
 def one_page(src: str) -> str:
     """index.html swaps engine and opening in place (DECISIONS.md 55)."""
     src = patch(src, CH_SCRIPT_AT, '<script src="challenger-engine.js"></script>\n'
+                '<script src="champion-engine.js"></script>\n'
                 '<script src="challenger-position.js"></script>\n'
                 '<script defer src="challenger-screen.js"></script>\n'
                 '<script defer src="share-card.js"></script>\n'
                 '<script type="module" src="challenger-loop.js"></script>\n'
                 '<script type="module" src="challenger-save.js"></script>\n' + CH_SCRIPT_AT, 1)
-    src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();", 1)
+    src = patch(src, CH_SPAWN, CH_SPAWN + "\n    if (window.chMode) return window.challengerSpawnEngine();"
+                "\n    if (window.cmMode) return window.championSpawnEngine();", 1)
     src = patch(src, CH_CHAOS, CH_CHAOS + f"\n  if (window.chMode) return '{CH_START_FEN}';" + PD_NEXT_FEN, 1)
     src = patch(src, PD_SHUFFLE, PD_SHUFFLE_SEEDED, 1)
     ready = "  _dragon = _spawnDragonWorker();\n  window.petDragonWorkerReadyPromise = _dragon.readyPromise;\n"
     src = patch(src, ready, ready +
-                "  window.pdSetChallenger = function (on) {\n"
-                "    if (!!window.chMode === on) return;\n"
+                "  window.pdSetChallenger = function (on, champion) {\n"
+                "    champion = !!champion; // Champion Mode: a third mode with its own engine (DECISIONS.md 81)\n"
+                "    if (!!window.chMode === on && !!window.cmMode === champion) return;\n"
                 "    window.chMode = on;\n"
+                "    window.cmMode = champion;\n"
                 "    _dragon.pending.forEach(p => p.reject(new Error('mode changed')));\n"
                 "    _dragon.worker.terminate();\n"
                 "    _dragon = _spawnDragonWorker();\n"

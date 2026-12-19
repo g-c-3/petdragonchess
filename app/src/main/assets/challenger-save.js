@@ -5,7 +5,10 @@ import { archive } from './challenger-history.js';
 
 const KEY = 'pd_challenger_save_v1';
 const KEY_PD = 'pd_petdragon_save_v1';
-const keyOf = mode => mode === 'pd' ? KEY_PD : KEY;
+const KEY_CM = 'pd_champion_save_v1';
+const keyOf = mode => mode === 'pd' ? KEY_PD : mode === 'cm' ? KEY_CM : KEY;
+const modeNow = () => window.chMode ? 'ch' : window.cmMode ? 'cm' : 'pd'; // Challenger, Champion (81), Pet Dragon
+const STANDARD_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 let rec = null;       // the game being recorded: { plies, events, checked }
 let recKey = null;    // the page's moveHistory array the record belongs to
@@ -15,7 +18,7 @@ let replayKey = null;  // the moveHistory array of a game shown from the history
 const read = (mode = 'ch') => {
   try {
     const s = JSON.parse(localStorage.getItem(keyOf(mode)));
-    return s && s.v === 1 && Array.isArray(s.plies) && s.plies.length && (mode !== 'pd' || s.start) ? s : null;
+    return s && s.v === 1 && Array.isArray(s.plies) && s.plies.length && (mode === 'ch' || s.start) ? s : null;
   } catch (error) { return null; }
 };
 const clear = (mode = 'ch') => {
@@ -27,12 +30,13 @@ const clear = (mode = 'ch') => {
 // The whole record is written in one call, so a stop at any moment leaves the old or the new record, never half.
 function save() {
   if (restoring || !rec || recKey !== moveHistory || customGameOver || !rec.plies.length) return;
-  const pd = !window.chMode;
+  const mode = modeNow();
+  const pd = mode !== 'ch'; // Pet Dragon and Champion start from a position of their own
   try {
-    localStorage.setItem(keyOf(pd ? 'pd' : 'ch'), JSON.stringify({
+    localStorage.setItem(keyOf(mode), JSON.stringify({
       v: 1,
       start: pd ? rec.startFen : undefined, // a Pet Dragon game starts from its own opening
-      seed: pd ? window.pdGameSeed() : undefined,
+      seed: mode === 'pd' ? window.pdGameSeed() : undefined,
       difficulty: selectedDifficulty,
       playerLevel: riggerPlayerDifficulty, // the engine-assist side's own level (DECISIONS.md 73)
       color: playerColor,
@@ -49,12 +53,13 @@ function save() {
 
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
-  if (!restoring) clear(window.chMode ? 'ch' : 'pd'); // a new game replaces the saved game of its own mode
-  const code = !restoring && !window.chMode ? window.pdPrepareOpening() : null; // a new Pet Dragon game: its opening comes from a code
+  if (!restoring) clear(modeNow()); // a new game replaces the saved game of its own mode
+  const code = !restoring && modeNow() === 'pd' ? window.pdPrepareOpening() : null; // a new Pet Dragon game: its opening comes from a code
+  if (!restoring && modeNow() === 'cm') window.pdNextFen = STANDARD_FEN; // Champion: normal chess, castling included
   let out;
   try { out = pageStartGame.apply(this, args); } finally { if (code) window.pdChaosRandom = null; }
   // Both modes are recorded for the history (DECISIONS.md 76) and saved for Resume (79).
-  rec = { plies: [], events: [], checked: 0, mode: window.chMode ? 'ch' : 'pd', startFen: gameStartFen };
+  rec = { plies: [], events: [], checked: 0, mode: modeNow(), startFen: gameStartFen };
   recKey = moveHistory;
   if (window.chMode) window.pdBindSeed();
   else if (code) window.pdOpeningDone(code);
@@ -127,9 +132,10 @@ window.pdReplayGame = function (g) {
   if (!g || !Array.isArray(g.plies) || !g.plies.length) return;
   restoring = true;
   try {
-    const pd = g.mode === 'pd';
+    const m = g.mode || 'ch';
+    const pd = m !== 'ch';
     if (pd && !g.start) return;
-    window.pdSetChallenger(!pd);
+    window.pdSetChallenger(!pd, m === 'cm');
     window.pdNextFen = pd ? g.start : null; // the page starts from the stored opening
     selectedDifficulty = g.level;
     setupColor = g.color === 'w' ? 'white' : 'black';
@@ -191,7 +197,7 @@ window.pdReplayGame = function (g) {
 // A new game with the code, level and side of a game from the history (DECISIONS.md 72). It replaces a saved game
 // like any new Challenger game; the history asks first.
 window.pdPlayCode = function (g) {
-  window.pdSetChallenger(g.mode !== 'pd');
+  window.pdSetChallenger(g.mode !== 'pd', false);
   selectedDifficulty = g.level;
   setupColor = g.color === 'w' ? 'white' : 'black';
   selectedTimeMinutes = 0;
@@ -202,10 +208,10 @@ window.pdPlayCode = function (g) {
 window.pdResumeGame = function (mode = 'ch') {
   const s = read(mode);
   if (!s) return;
-  const pd = mode === 'pd';
+  const pd = mode !== 'ch';
   restoring = true;
   try {
-    window.pdSetChallenger(!pd);
+    window.pdSetChallenger(!pd, mode === 'cm');
     window.pdNextFen = pd ? s.start : null; // the page starts from the saved opening
     selectedDifficulty = s.difficulty;
     setupColor = s.color === 'w' ? 'white' : 'black';
@@ -240,10 +246,10 @@ window.pdResumeGame = function (mode = 'ch') {
     });
     if (eventAt.has(s.plies.length)) window.pdRestoreEvent(eventAt.get(s.plies.length));
     window.pdLoopRestore(pd ? null : s.loop);
-    if (pd && s.seed) window.pdOpeningDone(s.seed); // the game keeps its code
+    if (mode === 'pd' && s.seed) window.pdOpeningDone(s.seed); // the game keeps its code
 
     rec = { plies: s.plies.slice(), events: (s.events || []).slice(), checked: s.check ? s.plies.length - 1 : s.plies.length,
-      mode: pd ? 'pd' : 'ch', startFen: pd ? s.start : undefined };
+      mode, startFen: pd ? s.start : undefined };
     recKey = moveHistory;
     stopClock();
     initClocks(); // also hides the clocks of a game without time control

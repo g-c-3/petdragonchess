@@ -281,7 +281,9 @@
       const seed = window.pdGameSeed && window.pdGameSeed();
       _shareData.code = /^[A-Z0-9]{8}$/.test(seed || '') ? seed.slice(0, 4) + '-' + seed.slice(4) : null; // DECISIONS.md 73
     }
-    if (!window.chMode && _shareData) { // Pet Dragon: the game code goes into the line above the board (DECISIONS.md 78)
+    if (window.cmMode && _shareData) { // Champion: the usual starting position, nothing to announce
+      _shareData.boardLabel = '';
+    } else if (!window.chMode && _shareData) { // Pet Dragon: the game code goes into the line above the board (DECISIONS.md 78)
       const seed = window.pdGameSeed && window.pdGameSeed();
       if (/^[A-Z0-9]{8}$/.test(seed || '')) _shareData.boardLabel = `${START_LABEL} · CODE ${seed.slice(0, 4)}-${seed.slice(4)}`;
     }
@@ -294,7 +296,7 @@
     const d = _shareData;
     let box = document.getElementById('share-mut');
     if (!d || !d.mutLines) {
-      if (label) label.textContent = d && d.boardLabel ? d.boardLabel : START_LABEL;
+      if (label) label.textContent = d && d.boardLabel !== undefined ? d.boardLabel : START_LABEL;
       if (box) box.remove();
       return out;
     }
