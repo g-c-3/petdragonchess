@@ -70,16 +70,6 @@
       const row = el('div', 'ch-row');
       const card = el('button', 'ch-card', title);
       card.appendChild(el('small', '', mode));
-      if (value === 'cm' && !self.crossOriginIsolated) { // the engine needs the isolated page (DECISIONS.md 80)
-        card.disabled = true;
-        card.appendChild(el('small', '', 'Needs an updated Android System WebView'));
-        // Temporary: what the WebView reports, so the cause can be read from a screenshot (DECISIONS.md 82).
-        const why = el('small', '', `WebView ${(/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?'} · shared memory ${typeof SharedArrayBuffer}`);
-        card.appendChild(why);
-        fetch(location.href, { cache: 'no-store' }).then(r => {
-          why.textContent += ` · headers ${r.headers.get('cross-origin-opener-policy')}/${r.headers.get('cross-origin-embedder-policy')}`;
-        }).catch(() => { why.textContent += ' · headers unknown'; });
-      }
       const info = el('button', 'ch-info', 'i');
       info.setAttribute('aria-label', 'About ' + title);
       const text = el('p', 'ch-about', about);

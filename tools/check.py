@@ -89,6 +89,12 @@ def docs(d: pathlib.Path) -> None:
         have = set(nums)
         if nums != sorted(nums) or len(have) != len(nums):
             errors.append("docs/DECISIONS.md: decision numbers not unique and ascending")
+        # decisions moved to archive/DECISIONS-*.md still exist (numbering never changes)
+        for arc in sorted((d / "archive").glob("DECISIONS-*.md")):
+            archived = [int(m) for m in re.findall(r"^## (\d+)\. ", arc.read_text(encoding="utf8"), re.M)]
+            if have & set(archived):
+                errors.append(f"docs/archive/{arc.name}: decision also in DECISIONS.md")
+            have |= set(archived)
     # code comments and docs that cite a decision need that decision (DECISIONS.md 14)
     for base in (ROOT, d):
         for p in files(base):

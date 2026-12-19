@@ -1,6 +1,6 @@
 // Champion Mode: Nightwing answers the page's search call (DECISIONS.md 81).
 // Same request and answer shape as challenger-engine.js; evaluation is returned from White's side.
-// Every move is one fresh run of the engine (nightwing/champion-worker.js): about 0.4 s of start-up, and no state is kept.
+// Every move is one fresh run of the engine (nightwing/champion-worker.js, the no-threads build): start-up each move, and no state is kept.
 (function () {
   const ROOT = new URL('./nightwing/', document.baseURI).href;
   const WORKER_URL = ROOT + 'champion-worker.js';
@@ -27,10 +27,7 @@
     const pending = new Map();
     let queue = Promise.resolve();
     let live = null; // the worker of the search in progress
-    const readyPromise = self.crossOriginIsolated
-      ? Promise.resolve()
-      : Promise.reject(new Error('Champion Mode needs an updated Android System WebView.'));
-    readyPromise.catch(() => {}); // the page reports it when the first move is asked for
+    const readyPromise = Promise.resolve(); // nothing to load in advance: every move starts its own run
 
     function search(req) {
       return readyPromise.then(() => new Promise((resolve, reject) => {
@@ -38,11 +35,9 @@
         const white = turn !== 'b';
         const skill = Math.max(0, Math.min(20, typeof req.skill === 'number' ? req.skill : 20));
         const ms = Math.max(1, req.ms | 0);
-        const threads = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
         const input = [
           'uci',
           `setoption name Skill Level value ${skill}`,
-          `setoption name Threads value ${threads}`,
           'isready',
           `position fen ${placement} ${white ? 'w' : 'b'} ${restOfFen()}`,
           `go movetime ${ms}`,
