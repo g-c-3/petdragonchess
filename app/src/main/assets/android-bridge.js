@@ -187,24 +187,23 @@
   }
 })();
 
-// The phone's Back button (DECISIONS.md 88): close the layer on top and answer true; false when nothing is left
-// to close, and the app then goes to the background.
+// The phone's Back button (DECISIONS.md 88, 89). A layer on top closes; then Back switches between the board and
+// the New Game card. Two quick ones starting there answer 'leave', and the app goes to the background.
 (function () {
+  var QUICK = 700; // milliseconds
+  var last = 0;    // when Back was last pressed on the board or the card
   var byId = function (id) { return document.getElementById(id); };
   var shown = function (id) { var e = byId(id); return !!e && e.classList.contains('show'); };
-  window.pdBack = function () {
+
+  function closeLayer(setup, modal, history) {
     if (shown('share-modal-overlay')) { closeShareCard(); return true; }
     var update = document.querySelector('.setup-overlay:not(#setup-overlay):not(.hidden)');
     if (update) { update.classList.add('hidden'); return true; }
-    var history = byId('ch-history');
     if (history && !history.hidden) { history.hidden = true; return true; }
     if (shown('rigger-overlay')) { byId('rigger-overlay').classList.remove('show'); return true; }
     if (document.querySelector('.picker-overlay.show')) { closePickers(); return true; }
     if (shown('resign-confirm')) { cancelResign(); return true; }
-
-    var setup = byId('setup-overlay');
-    var modal = setup && setup.querySelector('.setup-modal');
-    if (setup && !setup.classList.contains('hidden')) {
+    if (!setup.classList.contains('hidden')) {
       if (!modal.classList.contains('ch-picking')) { // the level screen
         if (byId('setup-time-panel').classList.contains('open')) byId('setup-time-row').click();
         else modal.classList.add('ch-picking');
@@ -212,16 +211,26 @@
       }
       var about = modal.querySelector('.ch-about:not([hidden])');
       if (about) { about.hidden = true; return true; }
-      var mode = window.pdReturnTo;
-      if (mode && window.pdSavedGame(mode)) { window.pdReturnTo = null; window.pdResumeGame(mode); return true; }
-      return false;
-    }
-    if (window.pdIsReplay && window.pdIsReplay() && history) { // a replay goes back to the list it came from
+    } else if (window.pdIsReplay && window.pdIsReplay() && history) { // a replay goes back to its list
       newGame();
       modal.classList.add('ch-picking');
       history.hidden = false;
       return true;
     }
     return false;
+  }
+
+  window.pdBack = function () {
+    var setup = byId('setup-overlay');
+    if (!setup || !window.pdCloseCard) return 'leave';
+    var modal = setup.querySelector('.setup-modal');
+    if (closeLayer(setup, modal, byId('ch-history'))) { last = 0; return true; }
+    var onCard = !setup.classList.contains('hidden');
+    var now = Date.now();
+    var twice = now - last < QUICK;
+    last = twice ? 0 : now;
+    if (onCard) { if (window.pdHasBoard()) window.pdCloseCard(); }
+    else if (!twice) { newGame(); modal.classList.add('ch-picking'); }
+    return twice ? 'leave' : true; // after leaving, the app reopens on the board
   };
 })();

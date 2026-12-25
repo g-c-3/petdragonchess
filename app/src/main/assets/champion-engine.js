@@ -87,7 +87,6 @@
             let best = line.split(/\s+/)[1];
             if (!best || best === '(none)') best = '0000';
             const sign = white ? 1 : -1;
-            window.pdChampionLast = { threads, depth }; // temporary (DECISIONS.md 87)
             finish(resolve, mate !== null
               ? { bestmove: best, evalCp: null, isMate: true, mateIn: sign * mate, depth }
               : { bestmove: best, evalCp: sign * cp, isMate: false, mateIn: 0, depth });

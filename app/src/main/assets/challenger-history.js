@@ -161,14 +161,13 @@ function draw(panel) {
         setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
       });
       const again = button('ch-h-btn ch-h-small', 'Play this code', () => {
-        if (window.pdSavedGame(challenger ? 'ch' : 'pd') && !again.dataset.sure) { // a new game replaces the saved game of its mode
-          again.dataset.sure = '1';
-          again.textContent = 'Tap again: replaces saved game';
-          return;
-        }
         panel.hidden = true;
         window.pdPlayCode(g);
       });
+      if (window.pdSavedGame(challenger ? 'ch' : 'pd')) { // one unfinished game per mode (DECISIONS.md 89)
+        again.disabled = true;
+        again.textContent = 'Finish your current game first';
+      }
       line.append(copy, again);
       row.append(line);
     }
@@ -217,6 +216,7 @@ addEventListener('DOMContentLoaded', () => {
     .ch-h-code{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.4rem}
     .ch-h-code b{letter-spacing:.08em;font-size:.95rem}
     #ch-history .ch-h-small{padding:.3rem .7rem;font-size:.8rem}
+    #ch-history .ch-h-btn:disabled{opacity:.55}
     #ch-history .ch-h-replay{display:block;margin-top:.4rem;padding:.35rem .8rem}
     .ch-h-tabs{display:flex;gap:.5rem;margin-top:.8rem}
     #ch-history .ch-h-tab{flex:1;opacity:.6}

@@ -1,5 +1,5 @@
 // Saves the game in progress and puts it back on the owner's tap (DECISIONS.md 65, 79).
-// One game per mode (Challenger, Pet Dragon), each kept in the page's local storage. The record is the move list, the mutations and
+// One unfinished game per mode (Challenger, Pet Dragon, Champion), from before its first move (89), each kept in the page's local storage. The record is the move list, the mutations and
 // the state of the loop: the game is played again silently from it. Challenger page only.
 import { archive } from './challenger-history.js';
 
@@ -14,11 +14,14 @@ let rec = null;       // the game being recorded: { plies, events, checked }
 let recKey = null;    // the page's moveHistory array the record belongs to
 let restoring = false;
 let replayKey = null;  // the moveHistory array of a game shown from the history: it has nothing to share
+let boardMode = null;  // the mode of the game on the board
+let paused = null;     // set while the New Game card is open over an unfinished game (DECISIONS.md 89)
+let held = null;       // an engine move that arrived while paused
 
 const read = (mode = 'ch') => {
   try {
     const s = JSON.parse(localStorage.getItem(keyOf(mode)));
-    return s && s.v === 1 && Array.isArray(s.plies) && s.plies.length && (mode === 'ch' || s.start) ? s : null;
+    return s && s.v === 1 && Array.isArray(s.plies) && (mode === 'ch' || s.start) ? s : null;
   } catch (error) { return null; }
 };
 const clear = (mode = 'ch') => {
@@ -29,43 +32,98 @@ const clear = (mode = 'ch') => {
 
 // The whole record is written in one call, so a stop at any moment leaves the old or the new record, never half.
 function save() {
-  if (restoring || !rec || recKey !== moveHistory || customGameOver || !rec.plies.length) return;
-  const mode = modeNow();
+  if (restoring || !rec || recKey !== moveHistory || customGameOver) return;
+  const mode = rec.mode; // not the mode flags: another card may have been tapped
   const pd = mode !== 'ch'; // Pet Dragon and Champion start from a position of their own
   try {
     localStorage.setItem(keyOf(mode), JSON.stringify({
       v: 1,
       start: pd ? rec.startFen : undefined, // a Pet Dragon game starts from its own opening
       seed: mode === 'pd' ? window.pdGameSeed() : undefined,
-      difficulty: selectedDifficulty,
+      difficulty: paused ? paused.difficulty : selectedDifficulty,
       playerLevel: riggerPlayerDifficulty, // the engine-assist side's own level (DECISIONS.md 73)
       color: playerColor,
-      minutes: selectedTimeMinutes,
+      minutes: paused ? paused.minutes : selectedTimeMinutes,
       plies: rec.plies,
       events: rec.events,
       // Black has moved and its check (warning, mutation) has not finished: it is run again on resume.
       check: !pd && customTurn === 'w' && moveHistory.length > rec.checked,
       loop: window.pdLoopState(),
-      clocks: clockEnabled ? [clockPlayerSecs, clockEngineSecs] : null,
-      elapsed: _gameStartTime != null ? Date.now() - _gameStartTime : 0, // "Game time", closed time left out (88)
+      clocks: (paused ? paused.clock : clockEnabled) ? [clockPlayerSecs, clockEngineSecs] : null,
+      elapsed: _gameStartTime != null ? (paused ? paused.at : Date.now()) - _gameStartTime : 0, // "Game time", closed time left out (88)
     }));
   } catch (error) { /* storage full or unavailable: the game goes on unsaved */ }
 }
 
-// New Game opened during a game: Back returns to it from the saved copy (DECISIONS.md 88).
-window.pdReturnTo = null;
+// New Game over an unfinished game no longer ends it (DECISIONS.md 89): the card opens, the clocks stop and the
+// engine waits. The game stays as it is on the board, so coming back changes nothing.
+const setupOverlay = () => document.getElementById('setup-overlay');
+function pause() {
+  save();
+  paused = { at: Date.now(), difficulty: selectedDifficulty, minutes: selectedTimeMinutes, clock: clockEnabled };
+  stopClock();
+  _releaseWakeLock();
+  showSetupModal();
+  setupOverlay().querySelector('.setup-modal').classList.add('ch-picking');
+}
+function unpause() {
+  const p = paused;
+  paused = null;
+  selectedDifficulty = p.difficulty; // the level screen may have been changed and left without starting
+  selectedTimeMinutes = p.minutes;
+  clockEnabled = p.clock;
+  if (_gameStartTime != null) _gameStartTime += Date.now() - p.at;
+  setupOverlay().classList.add('hidden');
+  recordStat('game_start');
+  _acquireWakeLock();
+  updatePlayerBars(); // starts the clock of the side to move
+  updateGameActionBtns();
+  const move = held;
+  held = null;
+  if (move) window.applyEngineMove(...move);
+  else if (customTurn !== playerColor || autoPlayEnabled) window.engineMove(); // the page's guard stops a second search
+}
+
 window.pdIsReplay = () => replayKey === moveHistory;
+window.pdHasBoard = () => boardMode !== null;
+window.pdCloseCard = () => {
+  if (paused && !customGameOver) unpause();
+  else { paused = null; setupOverlay().classList.add('hidden'); }
+};
+// A mode card opens that mode's unfinished game, if there is one. False: the card goes on to the level screen.
+window.pdOpenGame = mode => {
+  if (paused && customGameOver) paused = null; // it ended while the card was open
+  if (paused && boardMode === mode) unpause();
+  else if (window.pdSavedGame(mode)) window.pdResumeGame(mode);
+  else return false;
+  return true;
+};
+
 const pageNewGame = window.newGame;
 window.newGame = function (...args) {
-  const running = gameStartFired && !customGameOver && rec && recKey === moveHistory && rec.plies.length;
-  if (running) save(); // with the clocks and the time played as they are now
-  window.pdReturnTo = running ? modeNow() : null;
+  if (gameStartFired && !customGameOver && rec && recKey === moveHistory) { pause(); return; }
   return pageNewGame.apply(this, args);
+};
+
+const pageApplyEngineMove = window.applyEngineMove;
+window.applyEngineMove = function (...args) {
+  if (paused) { held = args; return; }
+  return pageApplyEngineMove.apply(this, args);
+};
+const pageEngineTurn = window.engineMove;
+window.engineMove = function (...args) {
+  return paused ? Promise.resolve() : pageEngineTurn.apply(this, args);
+};
+const pageClock = window.startClockForColor;
+window.startClockForColor = function (...args) {
+  if (!paused) pageClock.apply(this, args);
 };
 
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
-  window.pdReturnTo = null;
+  paused = null;
+  held = null;
+  boardMode = modeNow();
   if (!restoring) clear(modeNow()); // a new game replaces the saved game of its own mode
   const code = !restoring && modeNow() === 'pd' ? window.pdPrepareOpening() : null; // a new Pet Dragon game: its opening comes from a code
   if (!restoring && modeNow() === 'cm') window.pdNextFen = STANDARD_FEN; // Champion: normal chess, castling included
@@ -76,6 +134,7 @@ window.startGame = function (...args) {
   recKey = moveHistory;
   if (window.chMode) window.pdBindSeed();
   else if (code) window.pdOpeningDone(code);
+  if (!restoring) save(); // unfinished from its first moment
   return out;
 };
 
@@ -207,8 +266,8 @@ window.pdReplayGame = function (g) {
   }
 };
 
-// A new game with the code, level and side of a game from the history (DECISIONS.md 72). It replaces a saved game
-// like any new Challenger game; the history asks first.
+// A new game with the code, level and side of a game from the history (DECISIONS.md 72). The history offers it only
+// when the mode has no unfinished game (89).
 window.pdPlayCode = function (g) {
   window.pdSetChallenger(g.mode !== 'pd', false);
   selectedDifficulty = g.level;

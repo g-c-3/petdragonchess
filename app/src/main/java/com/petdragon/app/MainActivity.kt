@@ -39,8 +39,8 @@ class MainActivity : ComponentActivity() {
     private val host = "appassets.androidplatform.net"
     private val startUrl = "https://$host/assets/index.html"
 
-    // Back closes the top layer of the page (window.pdBack); with nothing to close the app goes to the
-    // background with its screen kept, instead of closing (DECISIONS.md 88).
+    // Back is the page's to handle (window.pdBack); when it answers "leave" the app goes to the
+    // background with its screen kept, instead of closing (DECISIONS.md 88, 89).
     private val backCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val view = webView
@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
                 moveTaskToBack(true)
                 return
             }
-            view.evaluateJavascript("window.pdBack ? window.pdBack() : false") { handled ->
-                if (handled != "true") moveTaskToBack(true)
+            view.evaluateJavascript("window.pdBack ? window.pdBack() : 'leave'") { answer ->
+                if (answer == "\"leave\"") moveTaskToBack(true)
             }
         }
     }

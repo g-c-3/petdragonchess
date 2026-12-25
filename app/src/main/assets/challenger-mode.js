@@ -16,7 +16,6 @@
       background:rgba(255,255,255,.06);border-radius:14px;cursor:pointer}
     .ch-card{width:100%;padding:1.1rem 3rem;font-size:1.25rem;font-weight:700}
     .ch-card small{display:block;font-size:.8rem;font-weight:400;opacity:.75}
-    .ch-resume{border-color:#f5a623}
     .ch-info{position:absolute;right:.6rem;top:50%;transform:translateY(-50%);width:2rem;height:2rem;border-radius:50%}
     .ch-about{margin:.5rem 0 0;padding:.8rem;border-radius:12px;background:rgba(0,0,0,.3);font-size:.85rem;line-height:1.45}
     .ch-chosen{display:flex;justify-content:space-between;align-items:center;margin:.4rem 0;font-weight:700}
@@ -75,33 +74,17 @@
       const text = el('p', 'ch-about', about);
       text.hidden = true;
       card.onclick = () => {
+        // An unfinished game of this mode opens instead of a new one (DECISIONS.md 89).
+        if (window.pdOpenGame(value === true ? 'ch' : value === 'cm' ? 'cm' : 'pd')) return;
         challenger = value === true;
         champion = value === 'cm';
         codeRow.hidden = champion; // Challenger and Pet Dragon take a game code; Champion has nothing random to repeat
         label.textContent = `${title} · ${mode}`;
         modal.classList.remove('ch-picking');
       };
-      info.onclick = () => {
-        const last = value === 'cm' && window.pdChampionLast; // temporary (DECISIONS.md 87): the phone check
-        if (last) text.textContent = `${about} Test: last move used ${last.threads} core${last.threads > 1 ? 's' : ''}, depth ${last.depth}.`;
-        text.hidden = !text.hidden;
-      };
+      info.onclick = () => { text.hidden = !text.hidden; };
       row.append(card, info);
       pick.append(row, text);
-    }
-    // A game in progress comes first (DECISIONS.md 65).
-    for (const [id, name] of [['cm', 'Champion Mode'], ['pd', 'Pet Dragon'], ['ch', 'Challenger Mode']]) { // Challenger first, so it ends on top
-      const saved = window.pdSavedGame && window.pdSavedGame(id);
-      if (!saved) continue;
-      const row = el('div', 'ch-row');
-      const card = el('button', 'ch-card ch-resume', 'Resume game');
-      card.appendChild(el('small', '', `${name} · move ${Math.floor(saved.plies / 2) + 1} · ${saved.color === 'w' ? 'White' : 'Black'}`));
-      card.onclick = () => {
-        window.pdResumeGame(id);
-        setTimeout(() => modal.classList.add('ch-picking'), 700);
-      };
-      row.append(card);
-      pick.prepend(row);
     }
     const chosen = el('div', 'ch-chosen');
     const back = el('button', '', '‹ Mode');
