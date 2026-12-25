@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // Shared memory for the app's own origin only, where the installed WebView offers the switch
-    // (DECISIONS.md 86). True when it was set; the pages then ask for isolation by response header.
+    // (DECISIONS.md 87). True when it was set; the pages then ask for isolation by response header.
     private fun allowSharedMemory(view: WebView): Boolean {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)

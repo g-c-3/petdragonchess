@@ -1,6 +1,7 @@
 // Champion Mode: Nightwing answers the page's search call (DECISIONS.md 81).
 // Same request and answer shape as challenger-engine.js; evaluation is returned from White's side.
-// Every move is one fresh run of the engine (nightwing/champion-worker.js, the no-threads build): start-up each move, and no state is kept.
+// Every move is one fresh run of the engine (nightwing/champion-worker.js): start-up each move, and no state is kept.
+// It thinks on up to three cores where the WebView gives shared memory, on one everywhere else (DECISIONS.md 87).
 (function () {
   const ROOT = new URL('./nightwing/', document.baseURI).href;
   const WORKER_URL = ROOT + 'champion-worker.js';
@@ -23,13 +24,29 @@
 
   window.championPositionRest = restOfFen; // read by the desktop tests
 
+  let threadsFailed = false; // set once a threaded run fails: one core for the rest of this app run
+  const threadCount = () => (threadsFailed || typeof SharedArrayBuffer === 'undefined'
+    ? 1 : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)));
+
   window.championSpawnEngine = function () {
     const pending = new Map();
     let queue = Promise.resolve();
     let live = null; // the worker of the search in progress
+    let stopped = false;
     const readyPromise = Promise.resolve(); // nothing to load in advance: every move starts its own run
 
+    // A threaded run that fails is repeated on one core, so the move is never lost.
     function search(req) {
+      const threads = threadCount();
+      return run(req, threads).catch((error) => {
+        if (threads === 1 || stopped) throw error;
+        console.warn('Nightwing threads failed, using one core:', error);
+        threadsFailed = true;
+        return run(req, 1);
+      });
+    }
+
+    function run(req, threads) {
       return readyPromise.then(() => new Promise((resolve, reject) => {
         const [placement, turn] = String(req.fen).trim().split(/\s+/);
         const white = turn !== 'b';
@@ -38,6 +55,7 @@
         const input = [
           'uci',
           `setoption name Skill Level value ${skill}`,
+          ...(threads > 1 ? [`setoption name Threads value ${threads}`] : []),
           'isready',
           `position fen ${placement} ${white ? 'w' : 'b'} ${restOfFen()}`,
           `go movetime ${ms}`,
@@ -53,10 +71,11 @@
           if (live === worker) live = null;
           fn(value);
         };
-        const timer = setTimeout(() => finish(reject, new Error('Nightwing did not answer')), ms + 15000);
+        const timer = setTimeout(() => finish(reject, new Error('Nightwing did not answer')), ms + (threads > 1 ? 8000 : 15000));
         worker.onerror = (e) => finish(reject, new Error('Nightwing failed to start: ' + (e.message || 'worker error')));
         worker.onmessage = (e) => {
           const d = e.data;
+          if (d.failed !== undefined) { finish(reject, new Error(d.failed)); return; }
           if (d.line === undefined) return;
           const line = String(d.line);
           if (line.startsWith('info ') && line.includes(' score ') && !/ (lowerbound|upperbound)/.test(line)) {
@@ -68,12 +87,13 @@
             let best = line.split(/\s+/)[1];
             if (!best || best === '(none)') best = '0000';
             const sign = white ? 1 : -1;
+            window.pdChampionLast = { threads, depth }; // temporary (DECISIONS.md 87)
             finish(resolve, mate !== null
               ? { bestmove: best, evalCp: null, isMate: true, mateIn: sign * mate, depth }
               : { bestmove: best, evalCp: sign * cp, isMate: false, mateIn: 0, depth });
           }
         };
-        worker.postMessage({ input });
+        worker.postMessage({ input, threads });
       }));
     }
 
@@ -84,7 +104,7 @@
           (res) => { const p = pending.get(req.reqId); if (p) { pending.delete(req.reqId); p.resolve(res); } },
           (err) => { const p = pending.get(req.reqId); if (p) { pending.delete(req.reqId); p.reject(err); } });
       },
-      terminate() { if (live) live.terminate(); live = null; },
+      terminate() { stopped = true; if (live) live.terminate(); live = null; },
     };
     return { worker, pending, readyPromise };
   };

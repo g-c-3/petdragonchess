@@ -12,7 +12,7 @@ import java.io.IOException
  */
 class MimeAssetsHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
 
-    /** Set once the WebView has allowed shared memory for this origin (DECISIONS.md 86). */
+    /** Set once the WebView has allowed shared memory for this origin (DECISIONS.md 87). */
     @Volatile
     var isolate = false
 

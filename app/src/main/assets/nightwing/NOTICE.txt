@@ -4,6 +4,7 @@ Licensed under the GNU General Public License, version 3 or (at your option) any
 Source: https://github.com/g-c-3/nightwing
 Its own third-party notices are in THIRD_PARTY_NOTICES_NIGHTWING.md in the app repository root.
 
-nightwing-st.wasm and nightwing-st.js are the engine's "no threads" WebAssembly build as published with its release
-v13.1.9 (built from that source with Emscripten, option NIGHTWING_WASM_NO_THREADS), copied unchanged
-(tools/sync_nightwing.py).
+The files are the engine's two WebAssembly builds as published with its release v13.2.0, built from that source with
+Emscripten: nightwing-st.wasm and nightwing-st.js (option NIGHTWING_WASM_NO_THREADS) copied unchanged, and
+nightwing.wasm and nightwing.js (threads). nightwing.js is modified by tools/sync_nightwing.py: its Chrome version
+check is removed and its threads may start from a script address supplied by the app.

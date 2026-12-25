@@ -52,32 +52,6 @@
     }));
   }
 
-  // Temporary (DECISIONS.md 86): can this WebView run engine threads? Shown on the Champion card.
-  function showThreadsTest(card) {
-    const line = el('small', '', 'Core test running…');
-    card.appendChild(line);
-    const webView = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?';
-    const header = fetch(location.href, { cache: 'no-store' })
-      .then(r => (r.headers.get('document-isolation-policy') ? 'on' : 'off'))
-      .catch(() => 'unknown');
-    const run = way => new Promise(done => {
-      if (typeof SharedArrayBuffer === 'undefined') { done('no shared memory'); return; }
-      try {
-        const worker = new Worker('./nightwing/probe-worker.js');
-        const finish = result => { clearTimeout(timer); worker.terminate(); done(result === 'ok' ? 'WORK' : result); };
-        const timer = setTimeout(() => finish('no answer'), 8000);
-        worker.onmessage = e => finish(e.data);
-        worker.onerror = () => finish('first worker failed');
-        worker.postMessage({ start: way });
-      } catch (error) { done(error.name); }
-    });
-    const threads = run('file').then(file => run('memory').then(memory => ({ file, memory })));
-    Promise.all([header, threads]).then(([on, result]) => {
-      line.textContent = `WebView ${webView} · cores ${navigator.hardwareConcurrency || '?'} · switch ${on}`
-        + ` · threads from file: ${result.file} · from memory: ${result.memory}`;
-    });
-  }
-
   addEventListener('DOMContentLoaded', () => {
     const modal = document.querySelector('#setup-overlay .setup-modal');
     if (!modal) return;
@@ -96,7 +70,6 @@
       const row = el('div', 'ch-row');
       const card = el('button', 'ch-card', title);
       card.appendChild(el('small', '', mode));
-      if (value === 'cm') showThreadsTest(card); // temporary (DECISIONS.md 86)
       const info = el('button', 'ch-info', 'i');
       info.setAttribute('aria-label', 'About ' + title);
       const text = el('p', 'ch-about', about);
@@ -108,7 +81,11 @@
         label.textContent = `${title} · ${mode}`;
         modal.classList.remove('ch-picking');
       };
-      info.onclick = () => { text.hidden = !text.hidden; };
+      info.onclick = () => {
+        const last = value === 'cm' && window.pdChampionLast; // temporary (DECISIONS.md 87): the phone check
+        if (last) text.textContent = `${about} Test: last move used ${last.threads} core${last.threads > 1 ? 's' : ''}, depth ${last.depth}.`;
+        text.hidden = !text.hidden;
+      };
       row.append(card, info);
       pick.append(row, text);
     }
