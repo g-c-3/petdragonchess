@@ -69,9 +69,10 @@ class MainActivity : ComponentActivity() {
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         WebView.setWebContentsDebuggingEnabled(debuggable)
 
+        val assetFiles = MimeAssetsHandler(this)
         val loader = WebViewAssetLoader.Builder()
             .setDomain(host)
-            .addPathHandler("/assets/", MimeAssetsHandler(this))
+            .addPathHandler("/assets/", assetFiles)
             .build()
 
         return WebView(this).apply {
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                 textZoom = 100                    // keep layout identical regardless of system font size
                 cacheMode = WebSettings.LOAD_DEFAULT
             }
+            assetFiles.isolate = allowSharedMemory(this)
             // The page bridge is served to the asset origin only (DECISIONS.md 25).
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 val bridge = AndroidBridge(this@MainActivity, host)
@@ -121,6 +123,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // Shared memory for the app's own origin only, where the installed WebView offers the switch
+    // (DECISIONS.md 86). True when it was set; the pages then ask for isolation by response header.
+    private fun allowSharedMemory(view: WebView): Boolean {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)
+        ) return false
+        return runCatching {
+            WebViewCompat.getProfile(view).setCrossOriginIsolatedAllowlist(setOf("https://$host"))
+        }.isSuccess
     }
 
     override fun onResume() { super.onResume(); webView?.onResume() }

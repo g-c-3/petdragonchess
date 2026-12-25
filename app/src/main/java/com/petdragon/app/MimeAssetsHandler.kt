@@ -12,6 +12,10 @@ import java.io.IOException
  */
 class MimeAssetsHandler(private val context: Context) : WebViewAssetLoader.PathHandler {
 
+    /** Set once the WebView has allowed shared memory for this origin (DECISIONS.md 86). */
+    @Volatile
+    var isolate = false
+
     override fun handle(path: String): WebResourceResponse? {
         val clean = path.trimStart('/').ifEmpty { "index.html" }
         if (clean.contains("..")) return null
@@ -36,6 +40,8 @@ class MimeAssetsHandler(private val context: Context) : WebViewAssetLoader.PathH
             else -> "application/octet-stream"
         }
         val encoding = if (mime.startsWith("text/") || mime == "application/json") "utf-8" else null
-        return WebResourceResponse(mime, encoding, stream)
+        val response = WebResourceResponse(mime, encoding, stream)
+        if (isolate) response.responseHeaders = mapOf("Document-Isolation-Policy" to "isolate-and-require-corp")
+        return response
     }
 }
