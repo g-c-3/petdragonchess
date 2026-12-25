@@ -15,24 +15,30 @@
     #setup-overlay.pd-home{backdrop-filter:none;align-items:stretch}
     #setup-overlay.pd-home .setup-modal{width:100%;max-width:none;height:100%;max-height:none;background:transparent;border:0;border-radius:0;box-shadow:none;
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto}
-    .ch-pick{display:flex;flex-direction:column;gap:clamp(14px,2.2dvh,20px);width:100%;max-width:26rem;margin:0 auto}
-    .pd-title{margin:0;text-align:center;font-family:'Playfair Display',serif;font-size:clamp(30px,10vw,40px);line-height:1.1;color:#f3cd8a}
+    .ch-pick{position:relative;display:flex;flex:1 0 auto;flex-direction:column;gap:clamp(14px,2dvh,18px);width:100%;max-width:26rem;margin:0 auto}
+    .pd-title{margin:auto 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:'Playfair Display',serif;line-height:1.1}
+    .pd-crest{width:clamp(48px,8.5dvh,80px);height:auto;margin-bottom:4px}
+    .pd-word{font-size:clamp(34px,11.5vw,46px);white-space:nowrap;background:linear-gradient(180deg,#fff3d6 10%,#f3cd8a 55%,#b9853f);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .pd-sub{display:flex;align-items:center;gap:10px;font-size:clamp(18px,5.4vw,22px);letter-spacing:.42em;color:#f6eedc}
+    .pd-sub::before,.pd-sub::after{content:'';width:clamp(44px,15vw,66px);height:10px;background:repeating-conic-gradient(#e8b86d 0 25%,transparent 0 50%) 0 0/10px 10px;-webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000)}
+    .pd-sub::after{transform:scaleX(-1)}
+    .pd-sub span{margin-right:-.42em}
     .pd-round{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
     .pd-round span{width:32px;height:32px;box-sizing:border-box;border-radius:50%;border:1px solid rgba(232,184,109,.32);display:flex;align-items:center;justify-content:center}
     .pd-round svg{width:17px;height:17px;fill:none;stroke:#cdb48a;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    .pd-top{display:flex;margin-left:-6px}
-    .ch-card{position:relative;flex:none;width:100%;min-height:clamp(128px,18.5dvh,158px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    .pd-top{position:absolute;top:0;left:-6px}
+    .ch-card{position:relative;flex:none;width:100%;min-height:clamp(116px,17dvh,160px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
       font-family:'DM Sans',sans-serif;color:#f6eedc;text-align:center;cursor:pointer;border:1px solid var(--edge);border-radius:64px 64px 18px 18px;
       background:linear-gradient(180deg,var(--top),#1b1538 90%);box-shadow:0 14px 30px rgba(0,0,0,.45);transition:transform .2s ease}
     .ch-card:active{transform:scale(.98)}
-    .pd-piece{font-size:clamp(38px,6dvh,50px);line-height:1.1;color:var(--edge)}
+    .pd-piece{font-size:clamp(34px,5.4dvh,50px);line-height:1.1;color:var(--edge)}
     .pd-name{font-family:'Playfair Display',serif;font-size:clamp(23px,7.4vw,28px)}
     .ch-card small{font-size:14px;color:#e6ddf0}
     .pd-live{position:absolute;top:-11px;left:50%;transform:translateX(-50%);padding:3px 14px;border-radius:12px;border:1px solid #5dff9b;background:#10241c;
       font-size:12px;line-height:16px;font-weight:700;white-space:nowrap;color:#5dff9b}
     .pd-live[hidden]{display:none}
-    .ch-pick .ch-h-open{margin:0;min-height:52px;border-radius:26px;border:1px solid rgba(232,184,109,.6);background:transparent;color:#f6eedc;font-size:15px}
-    .pd-hint{margin:-8px 0 0;padding:12px 16px;border-radius:4px 16px 16px 16px;background:#f3cd8a;color:#1b1538;font-weight:700;font-size:14px}
+    .ch-pick .ch-h-open{margin:0 0 auto;min-height:52px;border-radius:26px;border:1px solid rgba(232,184,109,.6);background:transparent;color:#f6eedc;font-size:15px}
+    .pd-hint{margin:46px 0 -8px;padding:12px 16px;border-radius:4px 16px 16px 16px;background:#f3cd8a;color:#1b1538;font-weight:700;font-size:14px}
     .pd-hint[hidden]{display:none}
     .pd-locked>:not(.pd-top):not(.pd-hint){filter:blur(7px);opacity:.55;pointer-events:none}
     .pd-locked .pd-round{background:#3a2b55;box-shadow:0 0 0 6px rgba(243,205,138,.22),0 0 30px 8px rgba(243,205,138,.55)}
@@ -40,13 +46,19 @@
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
     #pd-info[hidden]{display:none}
     #pd-info>*{max-width:26rem;margin-left:auto;margin-right:auto}
-    .pd-head{display:flex;align-items:center;gap:10px;margin-left:-6px}
-    .pd-head h2,#pd-info h3{font-family:'Playfair Display',serif;color:#f3cd8a;margin:0}
-    .pd-head h2{font-size:28px}
-    #pd-info section{margin-top:18px;padding-top:10px;border-top:2px solid var(--edge,#e8b86d)}
-    #pd-info h3{font-size:20px;color:#f6eedc}
-    #pd-info ul{margin:6px 0 0;padding-left:18px;color:#ded5ea}
-    #pd-info li{margin-top:5px}
+    .pd-head{display:flex;align-items:center;margin-left:-6px}
+    .pd-head h2{flex:1;margin:0 44px 0 0;text-align:center;font-family:'Playfair Display',serif;font-size:28px;color:#f3cd8a}
+    #pd-info .pd-crest{display:block;margin:14px auto 0;width:72px}
+    #pd-info section{position:relative;margin-top:42px;padding:34px 18px 18px;border:1px solid var(--edge);border-radius:56px 56px 18px 18px;
+      background:linear-gradient(180deg,color-mix(in srgb,var(--edge) 20%,transparent),rgba(255,255,255,.035) 45%)}
+    .pd-medal{position:absolute;top:-26px;left:50%;transform:translateX(-50%);width:52px;height:52px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;
+      border:1px solid var(--edge);background:#1b1538;color:var(--edge);font-size:28px;line-height:1}
+    #pd-info h3{margin:0;text-align:center;font-family:'Playfair Display',serif;font-size:22px;color:#f6eedc}
+    .pd-rule{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 2px;color:var(--edge);font-size:9px}
+    .pd-rule::before,.pd-rule::after{content:'';width:54px;height:1px;background:linear-gradient(90deg,transparent,var(--edge))}
+    .pd-rule::after{transform:scaleX(-1)}
+    #pd-info p{margin:10px 0 0;text-align:justify;text-align-last:center;hyphens:auto;line-height:1.65;color:#e2daef}
+    .pd-end{margin-top:22px;text-align:center;color:#e8b86d;letter-spacing:.5em;font-size:18px}
     .ch-chosen{display:flex;justify-content:space-between;align-items:center;margin:.4rem 0;font-weight:700}
     .ch-chosen button{padding:.35rem .8rem;font-size:.8rem;font-family:inherit;color:inherit;border:2px solid rgba(245,166,35,.45);background:rgba(255,255,255,.06);border-radius:14px;cursor:pointer}
     .ch-code{margin:.6rem 0 0}
@@ -72,28 +84,32 @@
     } catch (error) { return false; }
   };
   const INFO = [
-    ['Challenger Round', '#ff8a6b', ['Starts as standard chess.',
-      'Every 4 to 6 moves the board changes: pieces on both sides are added, removed or swapped.',
-      'A warning appears one move before each change.',
-      'The app checks that a change stays fair, and small advantages take turns between the two sides.']],
-    ['Chaos Round', '#b79bff', ['One of 2,162,160 starting positions. Black mirrors White.',
-      'Kings start on their usual squares. The other pieces are shuffled over the first two ranks, with bishops on opposite colours.',
-      'A pawn may move two squares on its first move, even from the first rank.',
-      'En passant and promotion work as usual.',
-      'Castling is possible only if the king and rook start on their usual squares.']],
-    ['Champion Round', '#e8b86d', ['Standard chess from the usual start, with all the usual rules.',
-      'No random changes, only you against the engine.']],
-    ['In every round', '#e8b86d', ['Five difficulty levels, from Easy to Hardest.',
-      'One unfinished game is kept for each round.',
-      'Finished games appear in History & stats, where you can replay them.',
-      'Challenger and Chaos accept an optional game code of 4 to 12 letters or numbers.']],
-    ['Engines', '#e8b86d', ['Stockfish plays the Challenger Round.', 'Pet Dragon, written in Rust, plays the Chaos Round.',
-      'Nightwing, written in C++ by the maker of this app, plays the Champion Round.', 'All run on your phone, so you can play offline.']],
+    ['Challenger Round', '#ff8a6b', '\u265E', [
+      'Every game opens as classical chess, yet the calm never lasts. Once every four to six moves the board is transformed: pieces on both sides are summoned, banished or exchanged.',
+      'A warning arrives one move beforehand, so a shrewd player can prepare. Each transformation is weighed for fairness, and small advantages take turns between the two sides.']],
+    ['Chaos Round', '#b79bff', '\u265C', [
+      'No memorised opening will save you here. Your game begins from one of 2,162,160 arrangements, with Black mirroring White. Each king holds its usual square while the other pieces are scattered across the first two ranks, the bishops always on opposite colours.',
+      'A pawn may advance two squares on its first move, even from the first rank. En passant and promotion follow the familiar rules, while castling is possible only when king and rook stand on their traditional squares.']],
+    ['Champion Round', '#f3cd8a', '\u265B', [
+      'Chess in its purest form: the classical starting position and every traditional rule. No surprises and no shuffled pieces, only your judgement against a determined opponent.']],
+    ['In every round', '#e8b86d', '\u265D', [
+      'Five levels of difficulty, from Easy to Hardest, let you choose the strength of your rival. One unfinished game waits patiently in each round.',
+      'Every finished game is preserved in History & stats, ready to be replayed. Challenger and Chaos also accept an optional game code of four to twelve letters or numbers.']],
+    ['The engines', '#e8b86d', '\u265A', [
+      'Stockfish commands the Challenger Round, and Pet Dragon, written in Rust, presides over Chaos. Nightwing, crafted in C++ by the maker of this app, defends the Champion Round.',
+      'All three live on your phone, so the board is ready even without a connection.']],
   ];
+  // A checkered diamond with a king: the emblem of the title and the information screen.
+  const CREST = '<svg class="pd-crest" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(45 50 50)">' +
+    '<rect x="18" y="18" width="64" height="64" fill="#2a1f52"/>' +
+    [...Array(16).keys()].filter(i => (i + (i >> 2)) % 2 === 0).map(i => `<rect x="${18 + 16 * (i % 4)}" y="${18 + 16 * (i >> 2)}" width="16" height="16" fill="#4b3a82"/>`).join('') +
+    '<rect x="15" y="15" width="70" height="70" fill="none" stroke="#f3cd8a" stroke-width="2"/></g>' +
+    '<circle cx="50" cy="50" r="27" fill="#171233" stroke="#e8b86d" stroke-width="1.5"/>' +
+    '<path fill="#f3cd8a" d="M47.5 28h5v5h5v5h-5v5c9-6 17 0 14 8-1 4-5 7-6 10l1 7H38.5l1-7c-1-3-5-6-6-10-3-8 5-14 14-8v-5h-5v-5h5zM36 66h28v5H36z"/></svg>';
   // The same test champion-engine.js uses to pick its thread count.
   const phoneLine = () => (typeof SharedArrayBuffer !== 'undefined' && (navigator.hardwareConcurrency || 2) > 2
-    ? 'Your phone supports multi-core thinking. Nightwing works on several cores at once, which gives it more thinking power.'
-    : 'On your phone, Nightwing thinks and plays on a single core. On supported phones, it uses several cores.');
+    ? 'Your phone is equipped for multi-core thinking. Nightwing works on several cores at once, which gives it more thinking power.'
+    : 'On your phone, Nightwing thinks and plays on a single core. On supported phones, it calls upon several cores.');
   const roundButton = (label, path) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pd-round' });
     b.setAttribute('aria-label', label);
@@ -136,16 +152,23 @@
     close.onclick = () => { info.hidden = true; };
     head.append(close, el('h2', '', 'How to play'));
     info.append(head);
-    const section = (title, edge, lines) => {
+    info.lang = 'en'; // for hyphenation of the justified text
+    info.insertAdjacentHTML('beforeend', CREST);
+    const section = (title, edge, glyph, paragraphs) => {
       const box = el('section', '');
       box.style.setProperty('--edge', edge);
-      const list = el('ul', '');
-      list.append(...lines.map(line => el('li', '', line)));
-      box.append(el('h3', '', title), list);
+      const medal = el('span', 'pd-medal', glyph + '\uFE0E');
+      const rule = el('div', 'pd-rule', '\u25C6');
+      medal.setAttribute('aria-hidden', 'true');
+      rule.setAttribute('aria-hidden', 'true');
+      box.append(medal, el('h3', '', title), rule, ...paragraphs.map(text => el('p', '', text)));
       info.append(box);
     };
     for (const part of INFO) section(...part);
-    section('Your phone', '#e8b86d', [phoneLine()]);
+    section('Your phone', '#8fe0b0', '\u265F', [phoneLine()]);
+    const end = el('div', 'pd-end', '\u265C\uFE0E\u265E\uFE0E\u265D\uFE0E');
+    end.setAttribute('aria-hidden', 'true');
+    info.append(end);
     document.body.append(info);
 
     const top = el('div', 'pd-top');
@@ -159,7 +182,10 @@
       pick.classList.remove('pd-locked');
       hint.hidden = true;
     };
-    pick.append(top, hint, el('h1', 'pd-title', 'Pet Dragon Chess'));
+    const title = el('h1', 'pd-title');
+    title.setAttribute('aria-label', 'Pet Dragon Chess');
+    title.innerHTML = CREST + '<span class="pd-word">Pet Dragon</span><span class="pd-sub"><span>CHESS</span></span>';
+    pick.append(top, hint, title);
     const badges = [];
     for (const [value, key, name, sub, glyph, edge, shade] of MODES) {
       const card = el('button', 'ch-card');
