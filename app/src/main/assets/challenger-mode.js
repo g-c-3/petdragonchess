@@ -60,20 +60,21 @@
     const header = fetch(location.href, { cache: 'no-store' })
       .then(r => (r.headers.get('document-isolation-policy') ? 'on' : 'off'))
       .catch(() => 'unknown');
-    const threads = new Promise(done => {
+    const run = way => new Promise(done => {
       if (typeof SharedArrayBuffer === 'undefined') { done('no shared memory'); return; }
       try {
         const worker = new Worker('./nightwing/probe-worker.js');
-        const end = result => { clearTimeout(timer); worker.terminate(); done(result); };
-        const timer = setTimeout(() => end('no answer'), 8000);
-        worker.onmessage = e => end(e.data);
-        worker.onerror = () => end('worker failed');
-        worker.postMessage('start');
+        const finish = result => { clearTimeout(timer); worker.terminate(); done(result === 'ok' ? 'WORK' : result); };
+        const timer = setTimeout(() => finish('no answer'), 8000);
+        worker.onmessage = e => finish(e.data);
+        worker.onerror = () => finish('first worker failed');
+        worker.postMessage({ start: way });
       } catch (error) { done(error.name); }
     });
+    const threads = run('file').then(file => run('memory').then(memory => ({ file, memory })));
     Promise.all([header, threads]).then(([on, result]) => {
       line.textContent = `WebView ${webView} · cores ${navigator.hardwareConcurrency || '?'} · switch ${on}`
-        + ` · threads: ${result === 'ok' ? 'WORK' : result}`;
+        + ` · threads from file: ${result.file} · from memory: ${result.memory}`;
     });
   }
 
