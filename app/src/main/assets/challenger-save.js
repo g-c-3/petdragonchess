@@ -47,12 +47,25 @@ function save() {
       check: !pd && customTurn === 'w' && moveHistory.length > rec.checked,
       loop: window.pdLoopState(),
       clocks: clockEnabled ? [clockPlayerSecs, clockEngineSecs] : null,
+      elapsed: _gameStartTime != null ? Date.now() - _gameStartTime : 0, // "Game time", closed time left out (88)
     }));
   } catch (error) { /* storage full or unavailable: the game goes on unsaved */ }
 }
 
+// New Game opened during a game: Back returns to it from the saved copy (DECISIONS.md 88).
+window.pdReturnTo = null;
+window.pdIsReplay = () => replayKey === moveHistory;
+const pageNewGame = window.newGame;
+window.newGame = function (...args) {
+  const running = gameStartFired && !customGameOver && rec && recKey === moveHistory && rec.plies.length;
+  if (running) save(); // with the clocks and the time played as they are now
+  window.pdReturnTo = running ? modeNow() : null;
+  return pageNewGame.apply(this, args);
+};
+
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
+  window.pdReturnTo = null;
   if (!restoring) clear(modeNow()); // a new game replaces the saved game of its own mode
   const code = !restoring && modeNow() === 'pd' ? window.pdPrepareOpening() : null; // a new Pet Dragon game: its opening comes from a code
   if (!restoring && modeNow() === 'cm') window.pdNextFen = STANDARD_FEN; // Champion: normal chess, castling included
@@ -225,6 +238,7 @@ window.pdResumeGame = function (mode = 'ch') {
     }
     selectedTimeMinutes = s.minutes;
     clockEnabled = s.minutes > 0;
+    if (s.elapsed >= 0) _gameStartTime = Date.now() - s.elapsed; // a game saved before has none: it counts from now
 
     // Play the game again the way the page itself does, without sound, animation or opponent.
     const eventAt = new Map((s.events || []).map(e => [e.at, e]));

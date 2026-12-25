@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -37,6 +38,21 @@ class MainActivity : ComponentActivity() {
     // WebAssembly streaming and Blob workers behave exactly as on a real website.
     private val host = "appassets.androidplatform.net"
     private val startUrl = "https://$host/assets/index.html"
+
+    // Back closes the top layer of the page (window.pdBack); with nothing to close the app goes to the
+    // background with its screen kept, instead of closing (DECISIONS.md 88).
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val view = webView
+            if (view == null) {
+                moveTaskToBack(true)
+                return
+            }
+            view.evaluateJavascript("window.pdBack ? window.pdBack() : false") { handled ->
+                if (handled != "true") moveTaskToBack(true)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val bg = Color.parseColor("#1A1A2E")
@@ -62,6 +78,7 @@ class MainActivity : ComponentActivity() {
             root.addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             it.loadUrl(startUrl)
         }
+        onBackPressedDispatcher.addCallback(this, backCallback)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
