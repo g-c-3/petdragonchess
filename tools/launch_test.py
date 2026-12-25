@@ -162,13 +162,21 @@ def main():
 
 
 def read_information():
-    """A fresh install is locked until the information screen has been opened."""
-    for label in ("Information", "Back"):
-        hit, nodes = wait_for(label, PAGE_TIMEOUT)
+    """A fresh install is locked until the information screen has been opened. A tap made while the page is
+    still settling can be lost, so it is tried up to three times."""
+    for attempt in range(1, 4):
+        hit, nodes = wait_for("Information", PAGE_TIMEOUT)
         if not hit:
-            fail("%s button not shown" % label, nodes)
+            fail("Information button not shown", nodes)
+        time.sleep(3)
         tap(hit[1])
-        time.sleep(2)
+        back, nodes = wait_for("Back", 15)
+        if back:
+            note("notice", "information screen", "opened after %d tap(s)" % attempt)
+            tap(back[1])
+            time.sleep(2)
+            return
+    fail("information screen did not open", nodes)
 
 
 def open_setup(card, name, variant):
