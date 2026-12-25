@@ -97,12 +97,12 @@ def wait_for(word, timeout):
 
 def wait_for_cards(word, timeout):
     """Wait for a mode card. A tap meant for an isn't-responding dialog can land on a card once the dialog has gone;
-    only after such a dialog, go back to the cards with the Mode button (NOTES.md 48)."""
+    only after such a dialog, go back to the cards with the Back button (NOTES.md 48)."""
     hit, nodes = wait_for(word, timeout)
-    back = None if hit else find(nodes, "\u2039 Mode")
+    back = None if hit else find(nodes, "\u2039 Back")
     if back and DIALOG_TAPS[0]:
         tap(back[1])
-        note("warning", "back to the mode cards", "a mode was chosen after a system dialog, tapped Mode")
+        note("warning", "back to the mode cards", "a mode was chosen after a system dialog, tapped Back")
         hit, nodes = wait_for(word, timeout)
     return hit, nodes
 
@@ -143,20 +143,32 @@ def main():
     times = " ".join(l.strip() for l in out.splitlines() if "Time" in l)
     note("notice", "emulator launch", "am start: %s (emulator timing, not a phone measurement)" % times)
 
-    card, nodes = wait_for_cards("Chaos Mode", PAGE_TIMEOUT)
+    read_information()
+    card, nodes = wait_for_cards("Chaos Round", PAGE_TIMEOUT)
     if not card:
         fail("Mode cards not shown", nodes)
-    open_setup(card, "Chaos Mode", variant)
+    open_setup(card, "Chaos Round", variant)
     play(variant)
     # Challenger page (DECISIONS.md 52): fresh start, switch mode on the card, same check.
     adb("shell", "pm", "clear", APP)
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    mode, nodes = wait_for_cards("Challenger Mode", PAGE_TIMEOUT)
+    read_information()
+    mode, nodes = wait_for_cards("Challenger Round", PAGE_TIMEOUT)
     if not mode:
         fail("Mode choice not shown", nodes)
-    open_setup(mode, "Challenger Mode", variant + " challenger")
+    open_setup(mode, "Challenger Round", variant + " challenger")
     play(variant + " challenger")
     print("launch test passed")
+
+
+def read_information():
+    """A fresh install is locked until the information screen has been opened."""
+    for label in ("Information", "Back"):
+        hit, nodes = wait_for(label, PAGE_TIMEOUT)
+        if not hit:
+            fail("%s button not shown" % label, nodes)
+        tap(hit[1])
+        time.sleep(2)
 
 
 def open_setup(card, name, variant):
