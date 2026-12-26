@@ -1,6 +1,8 @@
 // Chaos Round opening animation (DECISIONS.md 96): the normal setup is shown, then changes into the new game's
 // opening one column at a time, left to right. Only the picture: the game underneath already has its opening.
-const HOLD = 500, STEP = 230, SWAP = 520; // ms: still picture, delay between columns, one column's change
+// ms: still picture (0.2 s of the New Game card closing, then 1 s), delay between columns, one column's change.
+// The eight columns take 7 * STEP + SWAP = 3 s (DECISIONS.md 97).
+const HOLD = 1200, STEP = 325, SWAP = 725;
 const BACK = 'rnbqkbnr';
 let run = null; // the animation on screen: { timers, nodes, history, move, started }
 
