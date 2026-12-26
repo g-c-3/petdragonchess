@@ -8,6 +8,7 @@
     const can = Object.assign(document.createElement('canvas'), { id: 'pd-fire' });
     can.setAttribute('aria-hidden', 'true');
     document.head.append(css);
+    window.AndroidBridge?.postMessage('version'); // the reply also says whether device animations are off
     document.body.append(can);
     const x = can.getContext('2d');
     const sprite = (inner, outer) => {
@@ -49,7 +50,7 @@
       can.style.left = box.left + d / 2 - side / 2 + 'px';
       can.style.top = box.top + d / 2 - side / 2 + 'px';
       const place = `${box.left}|${box.top}|${d}`;
-      if (still.matches && drawn === place) return;
+      if ((window.pdStill || still.matches) && drawn === place) return;
       drawn = place;
       x.setTransform(dpr, 0, 0, dpr, side * dpr / 2, side * dpr / 2);
       x.clearRect(-side / 2, -side / 2, side, side);
