@@ -2,6 +2,7 @@
 // One unfinished game per mode (Challenger, Pet Dragon, Champion), from before its first move (89), each kept in the page's local storage. The record is the move list, the mutations and
 // the state of the loop: the game is played again silently from it. Challenger page only.
 import { archive } from './challenger-history.js';
+import { chaosIntro } from './chaos-intro.js';
 
 const KEY = 'pd_challenger_save_v1';
 const KEY_PD = 'pd_petdragon_save_v1';
@@ -136,6 +137,7 @@ window.startGame = function (...args) {
   if (window.chMode) window.pdBindSeed();
   else if (code) window.pdOpeningDone(code);
   if (!restoring) save(); // unfinished from its first moment
+  if (!restoring && rec.mode === 'pd') chaosIntro(); // a new Chaos Round game (DECISIONS.md 96)
   return out;
 };
 
