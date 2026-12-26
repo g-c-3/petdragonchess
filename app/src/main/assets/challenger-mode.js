@@ -4,15 +4,18 @@
   const root = document.documentElement;
   const css = document.createElement('style');
   css.textContent = `
+    body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+    body input,body textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+    img{-webkit-user-drag:none}
     .logo{white-space:nowrap;font-size:clamp(.82rem,4vw,1.15rem)!important}
     .ch-card,.ch-chosen button,.pd-round{-webkit-tap-highlight-color:transparent}
-    .ch-pick,.setup-modal:not(.ch-picking)>.setup-step,.ch-chosen,#pd-info{animation:ch-fade .35s ease}
+    .ch-pick,.setup-modal:not(.ch-picking)>.setup-step,.ch-chosen{animation:ch-fade .35s ease}
     @keyframes ch-fade{from{opacity:0}}
-    @media (prefers-reduced-motion:reduce){.ch-pick,.setup-modal>.setup-step,.ch-chosen,#pd-info{animation:none!important}}
+    @media (prefers-reduced-motion:reduce){.ch-pick,.setup-modal>.setup-step,.ch-chosen{animation:none!important}}
     #setup-overlay .setup-modal:not(.ch-ready){visibility:hidden}
     .setup-modal.ch-picking>:not(.ch-pick){display:none!important}
     .setup-modal:not(.ch-picking)>.ch-pick{display:none}
-    #setup-overlay.pd-home,#pd-info{background:radial-gradient(120% 60% at 50% 0%,#3a2766 0%,#171233 55%,#0c0a1d 100%);color:#f6eedc}
+    #setup-overlay.pd-home,#pd-info{background:radial-gradient(115% 52% at 50% 0%,#2e2154 0%,#0c0914 55%,#000 100%);color:#f6eedc}
     #setup-overlay.pd-home{backdrop-filter:none;align-items:stretch}
     #setup-overlay.pd-home .setup-modal{width:100%;max-width:none;height:100%;max-height:none;background:transparent;border:0;border-radius:0;box-shadow:none;
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto}
@@ -51,7 +54,7 @@
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
     #pd-info[hidden]{display:none}
     #pd-info>*{max-width:26rem;margin-left:auto;margin-right:auto}
-    #pd-info h2{margin-top:8px;margin-bottom:0;text-align:center;font-family:'Playfair Display',serif;font-size:28px;color:#f3cd8a}
+    #pd-info h2{margin-top:0;margin-bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:clamp(30px,10.5vw,42px);color:#f3cd8a}
     #pd-info>.pd-round{position:absolute;margin:0}
     #pd-info section{position:relative;margin-top:42px;padding:34px 18px 18px;border:1px solid var(--edge);border-radius:56px 56px 18px 18px;
       background:linear-gradient(180deg,color-mix(in srgb,var(--edge) 20%,transparent),rgba(255,255,255,.035) 45%)}
@@ -93,7 +96,7 @@
       'A warning arrives one move beforehand, so a shrewd player can prepare. Each transformation is weighed for fairness, and small advantages take turns between the two sides.']],
     ['Chaos Round', '#b79bff', '\u265C', [
       'No memorised opening will save you here. Your game begins from one of 2,162,160 arrangements, with Black mirroring White. Each king holds its usual square while the other pieces are scattered across the first two ranks, the bishops always on opposite colours.',
-      'A pawn may advance two squares on its first move, even from the first rank. En passant and promotion follow the familiar rules, while castling is possible only when king and rook stand on their traditional squares.']],
+      'A pawn may advance two squares on its first move, even from the first rank. En passant and promotion follow the familiar rules, while castling is possible only when king and rook start on their traditional squares.']],
     ['Champion Round', '#f3cd8a', '\u265B', [
       'Chess in its purest form: the classical starting position and every traditional rule. No surprises and no shuffled pieces, only your judgement against a determined opponent.']],
     ['In every round', '#e8b86d', '\u265D', [
@@ -144,7 +147,36 @@
     info.id = 'pd-info';
     info.hidden = true;
     const close = roundButton('Back', 'M15 5l-7 7 7 7');
-    close.onclick = () => { info.hidden = true; };
+    // Home and this screen turn into each other: the dragon stays put, the first box grows out of the Challenger card.
+    const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+    let moving = false, cardHeight = 0;
+    const morph = (opening) => {
+      const ms = opening ? 460 : 340;
+      const run = (node, from, delay = 0) => node.animate(opening ? [from, {}] : [{}, from],
+        { duration: ms, delay: opening ? delay : 0, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' });
+      const [first, ...rest] = info.querySelectorAll('section');
+      const shape = 'round 56px 56px 18px 18px';
+      const parts = [run(info, { opacity: 0 }),
+        first.animate((opening ? [0, 1] : [1, 0]).map(open => ({ clipPath: `inset(-30px 0 ${open ? 0 : Math.max(0, first.offsetHeight - cardHeight)}px 0 ${shape})` })),
+          { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' }),
+        run(info.querySelector('h2'), { opacity: 0, transform: 'translateY(22px) scale(.86)' }, 90),
+        run(close, { transform: 'rotate(-120deg)' }),
+        ...rest.slice(0, 3).map((node, i) => run(node, { opacity: 0, transform: 'translateY(60px)' }, 60 * (i + 1)))];
+      // The home screen's words and cards leave early and return late, so the two sets of text never lie on each other.
+      for (const node of pick.querySelectorAll('.pd-word,.pd-sub,.ch-card,.ch-h-open')) {
+        parts.push(node.animate(opening ? [{}, { opacity: 0 }] : [{ opacity: 0 }, {}],
+          { duration: opening ? 90 : ms * 0.45, delay: opening ? 0 : ms * 0.55, fill: 'both' }));
+      }
+      return { done: Promise.all(parts.map(a => a.finished)), clear: () => parts.forEach(a => a.cancel()) };
+    };
+    close.onclick = () => {
+      if (moving) return;
+      if (still()) { info.hidden = true; return; }
+      moving = true;
+      info.scrollTo({ top: 0 });
+      const m = morph(false);
+      m.done.then(() => { info.hidden = true; m.clear(); moving = false; });
+    };
     info.append(close);
     info.insertAdjacentHTML('beforeend', CREST);
     info.append(el('h2', '', 'How to play'));
@@ -183,6 +215,14 @@
       close.style.top = from.top + 'px';
       crest.style.setProperty('--d', emblem.width + 'px');
       crest.style.marginTop = emblem.top - parseFloat(getComputedStyle(info).paddingTop) + 'px';
+      crest.style.marginBottom = '0';
+      // The first box starts exactly where the Challenger card does; the heading sits between it and the dragon.
+      const card = pick.querySelector('.ch-card').getBoundingClientRect();
+      const first = info.querySelector('section');
+      info.querySelector('h2').style.height = Math.max(44, card.top - emblem.bottom - 26) + 'px';
+      first.style.marginTop = '26px';
+      cardHeight = card.height;
+      if (!still()) { const m = morph(true); m.done.then(m.clear, () => {}); }
     };
     const title = el('h1', 'pd-title');
     title.setAttribute('aria-label', 'Pet Dragon Chess');

@@ -199,7 +199,7 @@
     if (shown('share-modal-overlay')) { closeShareCard(); return true; }
     var update = document.querySelector('.setup-overlay:not(#setup-overlay):not(.hidden)');
     if (update) { update.classList.add('hidden'); return true; }
-    if (byId('pd-info') && !byId('pd-info').hidden) { byId('pd-info').hidden = true; return true; }
+    if (byId('pd-info') && !byId('pd-info').hidden) { byId('pd-info').querySelector('.pd-round').click(); return true; }
     if (history && !history.hidden) { history.hidden = true; return true; }
     if (shown('rigger-overlay')) { byId('rigger-overlay').classList.remove('show'); return true; }
     if (document.querySelector('.picker-overlay.show')) { closePickers(); return true; }
