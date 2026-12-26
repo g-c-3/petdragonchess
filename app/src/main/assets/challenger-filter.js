@@ -65,28 +65,78 @@ export async function createFilter(fenBefore, engine, { takeTurns = false, bias 
   };
 }
 
-// Own Stockfish worker for the filter, full strength, separate from the page's opponent.
-export function createEvalEngine(url = new URL('./stockfish/stockfish-19-lite-single.js', import.meta.url)) {
-  const sf = new Worker(url);
+// Nightwing's centipawns to the scale the limits above were set on (DECISIONS.md 91).
+export const EVAL_SCALE = 1.3;
+const SEARCH_TIMEOUT = 20000;
+
+// One command batch to Nightwing, resolved by done(line). Two forms: one running engine fed through shared memory,
+// or a fresh run for each batch where the WebView has no shared memory.
+function liveEngine(url) {
+  const channel = new SharedArrayBuffer(4104);
+  const control = new Int32Array(channel, 0, 2);
+  const worker = new Worker(url);
   let onLine = null, onError = null;
-  sf.onmessage = (ev) => { if (onLine) onLine(String(ev.data)); };
-  sf.onerror = (err) => { if (onError) onError(err); };
-  const until = (cmds, done) => new Promise((resolve, reject) => {
-    // a silent engine counts as failed, so that the caller can start a new one
-    const timer = setTimeout(() => { onLine = null; reject(new Error('engine timeout')); }, 10000);
-    onError = (err) => { clearTimeout(timer); reject(err); };
-    onLine = (line) => { const r = done(line); if (r !== undefined) { clearTimeout(timer); onLine = null; resolve(r); } };
-    cmds.forEach((c) => sf.postMessage(c));
-  });
-  const ready = until(['uci'], (l) => (l === 'uciok' ? true : undefined)).then(() =>
-    until(['setoption name UCI_LimitStrength value false', 'setoption name Hash value 16', 'isready'],
-      (l) => (l === 'readyok' ? true : undefined)));
+  worker.onmessage = (ev) => {
+    if (ev.data.failed !== undefined) { if (onError) onError(new Error(ev.data.failed)); return; }
+    if (ev.data.line !== undefined && onLine) onLine(String(ev.data.line));
+  };
+  worker.onerror = () => { if (onError) onError(new Error('engine failed')); };
+  worker.postMessage({ channel });
+  return {
+    ask(commands, done) {
+      return new Promise((resolve, reject) => {
+        // a silent engine counts as failed, so that the caller can start a new one
+        const timer = setTimeout(() => { onLine = null; reject(new Error('engine timeout')); }, SEARCH_TIMEOUT);
+        onError = (err) => { clearTimeout(timer); reject(err); };
+        onLine = (line) => { const r = done(line); if (r !== undefined) { clearTimeout(timer); onLine = null; resolve(r); } };
+        const bytes = new TextEncoder().encode(commands.join('\n') + '\n');
+        new Uint8Array(channel, 8).set(bytes);
+        control[1] = bytes.length;
+        Atomics.add(control, 0, 1);
+        Atomics.notify(control, 0);
+      });
+    },
+    terminate() { worker.terminate(); },
+  };
+}
+
+function freshEngine(url, setup) {
+  const running = new Set();
+  return {
+    ask(commands, done) {
+      return new Promise((resolve, reject) => {
+        const worker = new Worker(url);
+        running.add(worker);
+        const finish = (fn, value) => { clearTimeout(timer); running.delete(worker); worker.terminate(); fn(value); };
+        const timer = setTimeout(() => finish(reject, new Error('engine timeout')), SEARCH_TIMEOUT);
+        worker.onerror = () => finish(reject, new Error('engine failed'));
+        worker.onmessage = (ev) => {
+          if (ev.data.failed !== undefined) { finish(reject, new Error(ev.data.failed)); return; }
+          if (ev.data.line === undefined) return;
+          const r = done(String(ev.data.line));
+          if (r !== undefined) finish(resolve, r);
+        };
+        worker.postMessage({ input: [...setup, ...commands].join('\n') + '\n', threads: 1 });
+      });
+    },
+    terminate() { for (const worker of running) worker.terminate(); running.clear(); },
+  };
+}
+
+// Own Nightwing for the filter, full strength, separate from the page's opponent. Its opening book is off:
+// a book move comes without a score.
+export function createEvalEngine(url = new URL('./nightwing/champion-worker.js', import.meta.url)) {
+  const setup = ['uci', 'setoption name OwnBook value false', 'setoption name Hash value 16'];
+  const shared = typeof SharedArrayBuffer !== 'undefined';
+  const engine = shared ? liveEngine(url) : freshEngine(url, setup);
+  const ready = shared ? engine.ask([...setup, 'isready'], (l) => (l === 'readyok' ? true : undefined)) : Promise.resolve();
+  ready.catch(() => {}); // reported by the first evaluation
   return {
     async evalWhite(fen, depth) {
       await ready;
       const side = fen.split(' ')[1] === 'b' ? -1 : 1;
       let score = null;
-      return until(['position fen ' + fen, 'go depth ' + depth], (line) => {
+      return engine.ask(['position fen ' + fen, 'go depth ' + depth], (line) => {
         const m = / score (cp|mate) (-?\d+)/.exec(line);
         if (line.startsWith('info') && m && !/bound/.test(line)) score = m;
         if (!line.startsWith('bestmove')) return undefined;
@@ -94,9 +144,10 @@ export function createEvalEngine(url = new URL('./stockfish/stockfish-19-lite-si
         let v = +score[2];
         const mate = score[1] === 'mate';
         if (mate) v = v > 0 ? 100000 - v : -100000 - v;
+        else v = Math.round(v * EVAL_SCALE);
         return { e: side * v, mate };
       });
     },
-    terminate() { sf.terminate(); },
+    terminate() { engine.terminate(); },
   };
 }

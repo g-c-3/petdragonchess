@@ -17,6 +17,7 @@ let replayKey = null;  // the moveHistory array of a game shown from the history
 let boardMode = null;  // the mode of the game on the board
 let paused = null;     // set while the New Game card is open over an unfinished game (DECISIONS.md 89)
 let held = null;       // an engine move that arrived while paused
+let hiddenAt = null;   // since when the app has been out of sight with a game running
 
 const read = (mode = 'ch') => {
   try {
@@ -50,7 +51,7 @@ function save() {
       check: !pd && customTurn === 'w' && moveHistory.length > rec.checked,
       loop: window.pdLoopState(),
       clocks: (paused ? paused.clock : clockEnabled) ? [clockPlayerSecs, clockEngineSecs] : null,
-      elapsed: _gameStartTime != null ? (paused ? paused.at : Date.now()) - _gameStartTime : 0, // "Game time", closed time left out (88)
+      elapsed: _gameStartTime != null ? (paused ? paused.at : hiddenAt ?? Date.now()) - _gameStartTime : 0, // "Game time", time away left out (88, 91)
     }));
   } catch (error) { /* storage full or unavailable: the game goes on unsaved */ }
 }
@@ -189,8 +190,17 @@ window.pdChecked = () => {
   save();
 };
 
-// The clocks are saved with the game when the app goes to the background.
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+// The clocks are saved with the game when the app goes to the background, and "Game time" stands still until it is back.
+// While the New Game card is open the time is already stopped (pause).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (!paused && !customGameOver && _gameStartTime != null) hiddenAt = Date.now();
+    save();
+  } else if (hiddenAt !== null) {
+    if (!paused && !customGameOver && _gameStartTime != null) _gameStartTime += Date.now() - hiddenAt;
+    hiddenAt = null;
+  }
+});
 addEventListener('pagehide', save);
 
 window.pdSavedGame = (mode = 'ch') => {

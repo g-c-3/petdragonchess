@@ -11,6 +11,8 @@
     draw: { bg: 'rgba(245,166,35,0.14)', border: 'rgba(245,166,35,0.4)', text: '#F5A623' },
   };
   const MAX_TILES = 18;
+  const ROUNDS = { ch: ['Challenger Round', '#ff8a6b'], pd: ['Chaos Round', '#b79bff'], cm: ['Champion Round', '#f3cd8a'] };
+  const roundNow = () => ROUNDS[window.chMode ? 'ch' : window.cmMode ? 'cm' : 'pd'];
 
   // "White won", "Black won", or the draw's own words ("Stalemate \u2014 Draw").
   const resultText = d => d.badge === 'draw' ? d.cleanOutcome
@@ -26,11 +28,16 @@
   // --- the card on screen ---
   const css = document.createElement('style');
   css.textContent = `
-    #pd-share-head{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:nowrap;
-      padding-right:clamp(18px,4vw,28px)}
-    #pd-share-head .share-modal-title{padding-right:0;white-space:nowrap;font-size:clamp(.8rem,4.4vw,1.05rem)}
-    #pd-share-head .share-outcome-badge{align-self:center;white-space:nowrap;padding:3px 9px;
-      font-size:clamp(.54rem,2.7vw,.72rem);letter-spacing:.3px}
+    #pd-share-head{display:flex;align-items:center;justify-content:center;gap:14px;padding:2px 24px 4px 0}
+    #pd-share-head .share-modal-title{padding-right:0;white-space:nowrap;font-size:clamp(1rem,5.2vw,1.3rem);color:#f3cd8a}
+    #pd-share-head .share-modal-title img{display:none}
+    #pd-share-head .share-outcome-badge{align-self:flex-start;white-space:nowrap;padding:3px 10px;font-size:clamp(.6rem,2.8vw,.72rem);letter-spacing:.3px}
+    .pds-text{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+    .pds-round{font:700 clamp(.66rem,3.2vw,.8rem) 'DM Sans',sans-serif;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap}
+    .pds-crest{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:50%;box-shadow:0 0 22px 3px rgba(243,205,138,.3)}
+    .pds-crest::before{content:'';position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#f3cd8a 0 7.5deg,#4b3a82 0 15deg)}
+    .pds-crest::after{content:'';position:absolute;inset:6px;border-radius:50%;background:#121214;border:1.5px solid #f3cd8a}
+    .pds-crest img{position:relative;z-index:1;height:78px;width:auto;clip-path:circle(36px)}
     .share-stat-val{font-family:'DM Sans',sans-serif;font-weight:500;font-size:1.2rem;letter-spacing:-.01em;
       font-variant-numeric:lining-nums tabular-nums}
     .share-stat-lbl{font-weight:500;letter-spacing:1.2px}
@@ -71,13 +78,23 @@
     const badge = document.getElementById('share-outcome-badge');
     if (title.lastChild && title.lastChild.nodeType === 3) title.lastChild.textContent = 'Pet Dragon Chess';
     badge.textContent = resultText(d);
+    d.round = roundNow();
     let head = document.getElementById('pd-share-head');
     if (!head) {
       head = document.createElement('div');
       head.id = 'pd-share-head';
       title.before(head);
-      head.append(title, badge);
+      const crest = document.createElement('span');
+      crest.className = 'pds-crest';
+      crest.append(Object.assign(document.createElement('img'), { src: 'logo.png', alt: '' }));
+      const text = document.createElement('div');
+      text.className = 'pds-text';
+      text.append(title, Object.assign(document.createElement('div'), { className: 'pds-round' }), badge);
+      head.append(crest, text);
     }
+    const round = head.querySelector('.pds-round');
+    round.textContent = d.round[0];
+    round.style.color = d.round[1];
     const label = document.querySelector('#share-modal .share-board-label');
     if (label) label.style.display = d.boardLabel === '' ? 'none' : '';
     const box = document.getElementById('share-mut');
@@ -124,33 +141,53 @@
     document.fonts.load('700 40px "Playfair Display"'), document.fonts.load('500 40px "DM Sans"'),
     document.fonts.load('600 40px "DM Sans"'), document.fonts.load('700 40px "DM Sans"')]).catch(() => {});
 
+  const dragon = () => new Promise(done => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = 'logo.png';
+  });
+  // The dragon in its ring of chessboard squares, as on the home screen.
+  function crest(ctx, img, cx, cy, r, S) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(243,205,138,0.45)'; ctx.shadowBlur = 14 * S;
+    ctx.fillStyle = '#4b3a82'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#f3cd8a';
+    for (let i = 0; i < 24; i++) {
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, i * Math.PI / 12, i * Math.PI / 12 + Math.PI / 24); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.86, 0, 2 * Math.PI); ctx.fillStyle = '#121214'; ctx.fill();
+    ctx.strokeStyle = '#f3cd8a'; ctx.lineWidth = 1.5 * S; ctx.stroke(); ctx.clip();
+    if (img) { const h = r * 1.86, w = h * img.width / img.height; ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h); }
+    ctx.restore();
+  }
+
   window.pdShareHead = async (ctx, d, logo, m) => {
     const { W, S, PAD, y, TITLE_H, roundRect } = m;
-    await fontsReady();
+    const [img] = await Promise.all([dragon(), fontsReady()]);
     const name = 'Pet Dragon Chess', result = resultText(d), c = PILL[d.badge] || PILL.draw;
-    const measure = k => {
-      ctx.font = `700 ${14 * S * k}px "Playfair Display", Georgia, serif`;
-      const tw = ctx.measureText(name).width;
-      ctx.font = `600 ${8.5 * S * k}px "DM Sans", Arial, sans-serif`;
-      const pw = ctx.measureText(result).width + 18 * S * k;
-      const ih = TITLE_H * 0.7 * k, iw = logo ? ih * (logo.width / logo.height) : 0;
-      return { tw, pw, ih, iw, total: iw + (iw ? 7 * S * k : 0) + tw + 10 * S * k + pw };
-    };
-    let k = 1, M = measure(1);
-    if (M.total > W - PAD * 2) { k = (W - PAD * 2) / M.total; M = measure(k); }
-    let x = (W - M.total) / 2;
-    const cy = y + TITLE_H / 2;
-    if (logo) { ctx.drawImage(logo, x, cy - M.ih / 2, M.iw, M.ih); x += M.iw + 7 * S * k; }
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#e8e8e8';
-    ctx.font = `700 ${14 * S * k}px "Playfair Display", Georgia, serif`;
-    ctx.fillText(name, x, cy);
-    x += M.tw + 10 * S * k;
-    const ph = 22 * S * k;
-    ctx.fillStyle = c.bg; roundRect(x, cy - ph / 2, M.pw, ph, ph / 2); ctx.fill();
-    ctx.strokeStyle = c.border; ctx.lineWidth = S; roundRect(x, cy - ph / 2, M.pw, ph, ph / 2); ctx.stroke();
-    ctx.fillStyle = c.text; ctx.textAlign = 'center';
-    ctx.font = `600 ${8.5 * S * k}px "DM Sans", Arial, sans-serif`;
-    ctx.fillText(result, x + M.pw / 2, cy + 0.5 * S);
+    const [round, colour] = d.round || roundNow();
+    const r = TITLE_H / 2 - 3 * S, gap = 14 * S, space = 2 * S;
+    const fonts = [`700 ${21 * S}px "Playfair Display", Georgia, serif`, `700 ${11 * S}px "DM Sans", Arial, sans-serif`,
+      `600 ${9 * S}px "DM Sans", Arial, sans-serif`];
+    const width = (font, text) => { ctx.font = font; return ctx.measureText(text).width; };
+    const roundText = round.toUpperCase().split('').join('\u200A\u200A');
+    const pw = width(fonts[2], result) + 18 * S;
+    const textW = Math.max(width(fonts[0], name), width(fonts[1], roundText), pw);
+    const k = Math.min(1, (W - PAD * 2 - 2 * r - gap) / textW);
+    const x0 = (W - (2 * r + gap + textW * k)) / 2, cy = y + TITLE_H / 2;
+    crest(ctx, img || logo, x0 + r, cy, r, S);
+    ctx.save();
+    ctx.translate(x0 + 2 * r + gap, cy);
+    ctx.scale(k, k);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f3cd8a'; ctx.font = fonts[0]; ctx.fillText(name, 0, -22 * S);
+    ctx.fillStyle = colour; ctx.font = fonts[1]; ctx.fillText(roundText, 0, 1 * S);
+    const ph = 20 * S, py = 14 * S - space;
+    ctx.fillStyle = c.bg; roundRect(0, py, pw, ph, ph / 2); ctx.fill();
+    ctx.strokeStyle = c.border; ctx.lineWidth = S; roundRect(0, py, pw, ph, ph / 2); ctx.stroke();
+    ctx.fillStyle = c.text; ctx.textAlign = 'center'; ctx.font = fonts[2]; ctx.fillText(result, pw / 2, py + ph / 2 + 0.5 * S);
+    ctx.restore();
   };
 
   const T = 28, GAP = 6, ARROW = 18; // tile size and gaps, design units

@@ -4,6 +4,7 @@
   const root = document.documentElement;
   const css = document.createElement('style');
   css.textContent = `
+    .logo{white-space:nowrap;font-size:clamp(.82rem,4vw,1.15rem)!important}
     .ch-card,.ch-chosen button,.pd-round{-webkit-tap-highlight-color:transparent}
     .ch-pick,.setup-modal:not(.ch-picking)>.setup-step,.ch-chosen,#pd-info{animation:ch-fade .35s ease}
     @keyframes ch-fade{from{opacity:0}}
@@ -100,8 +101,8 @@
       'Five levels of difficulty, from Easy to Hardest, let you choose the strength of your rival. One unfinished game waits patiently in each round.',
       'Every finished game is preserved in History & stats, ready to be replayed. Challenger and Chaos also accept an optional game code of four to twelve letters or numbers.']],
     ['The engines', '#e8b86d', '\u265A', [
-      'Stockfish commands the Challenger Round, and Pet Dragon, written in Rust, presides over Chaos. Nightwing, crafted in C++ by the maker of this app, defends the Champion Round.',
-      'All three live on your device, so the board is ready even without a connection.']],
+      'Nightwing, crafted in C++ by the maker of this app, commands the Challenger Round and defends the Champion Round, while Pet Dragon, written in Rust, presides over Chaos.',
+      'Both live on your device, so the board is ready even without a connection.']],
   ];
   // The app's own dragon in a ring of chessboard squares: the emblem of the title and the information screen.
   const CREST = '<span class="pd-crest" aria-hidden="true"><img src="logo.png" alt=""></span>';
@@ -117,15 +118,12 @@
   };
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || '', type: 'button' });
 
-  // The page names its opponent "Pet Dragon".
+  // The heading is the app's name in every round; only the player opposite the person carries an engine's name.
   function rename() {
-    const to = window.chMode ? 'Stockfish' : window.cmMode ? 'Nightwing' : 'Pet Dragon';
     const name = document.getElementById('engine-name');
-    if (name) name.textContent = to;
+    if (name) name.textContent = window.chMode || window.cmMode ? 'Nightwing' : 'Pet Dragon';
     document.querySelectorAll('.logo').forEach(logo => logo.childNodes.forEach(n => {
-      for (const from of ['Pet Dragon', 'Stockfish', 'Nightwing']) {
-        if (from !== to && n.textContent.includes(from)) n.textContent = n.textContent.replace(from, to);
-      }
+      if (n.nodeType === 3 && n.textContent.trim() && n.textContent !== ' Pet Dragon Chess') n.textContent = ' Pet Dragon Chess';
     }));
   }
 
@@ -248,5 +246,6 @@
     }, true);
     const pageNames = window._updateBarNames;
     window._updateBarNames = function (...args) { const out = pageNames.apply(this, args); rename(); return out; };
+    rename();
   });
 })();

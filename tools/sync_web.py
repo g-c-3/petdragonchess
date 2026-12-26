@@ -40,7 +40,7 @@ START_BTN = '<button class="setup-start-btn" onclick="setupStart()">\u25b6 Start
 HEAD_END = "</head>"
 LOGO = "https://raw.githubusercontent.com/g-c-3/pet-dragon/main/assets/pet-dragon-logo-dark-chip.png"
 
-# Challenger Chess page (DECISIONS.md 39): the page above, search worker swapped for Stockfish, standard start.
+# Challenger Chess page (DECISIONS.md 39): the page above, search worker swapped for the app’s own, standard start.
 CH_SCRIPT_AT = "<script>\n  const _dragonPkgUrl"
 CH_SPAWN = "  function _spawnDragonWorker() {"
 CH_CHAOS = "function generateChaosFen() {"
@@ -166,6 +166,8 @@ def main() -> None:
     src = patch(src, "const labelText = 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';",
                 "const labelText = d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';", 1)
     # Share card (DECISIONS.md 70): title and result on one line, stat fonts, no label for Challenger.
+    # Room for the taller header with the dragon and the round (DECISIONS.md 91).
+    src = patch(src, "const TITLE_H   = 40 * S;", "const TITLE_H   = 96 * S;", 1)
     start = "  ctx.fillStyle = '#e8e8e8';\n  ctx.font = `bold ${14 * S}px Arial, sans-serif`;"
     end = "  y += BADGE_H + GAP;"
     if src.count(start) != 1 or src.count(end) != 1:

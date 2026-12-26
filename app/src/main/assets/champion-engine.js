@@ -28,7 +28,8 @@
   const threadCount = () => (threadsFailed || typeof SharedArrayBuffer === 'undefined'
     ? 1 : Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)));
 
-  window.championSpawnEngine = function () {
+  // fenOf: the full position for a request; Challenger Mode passes its own, Champion reads the page's state.
+  window.championSpawnEngine = function (fenOf) {
     const pending = new Map();
     let queue = Promise.resolve();
     let live = null; // the worker of the search in progress
@@ -50,6 +51,7 @@
       return readyPromise.then(() => new Promise((resolve, reject) => {
         const [placement, turn] = String(req.fen).trim().split(/\s+/);
         const white = turn !== 'b';
+        const position = fenOf ? fenOf(req) : `${placement} ${white ? 'w' : 'b'} ${restOfFen()}`;
         const skill = Math.max(0, Math.min(20, typeof req.skill === 'number' ? req.skill : 20));
         const ms = Math.max(1, req.ms | 0);
         const input = [
@@ -57,7 +59,7 @@
           `setoption name Skill Level value ${skill}`,
           ...(threads > 1 ? [`setoption name Threads value ${threads}`] : []),
           'isready',
-          `position fen ${placement} ${white ? 'w' : 'b'} ${restOfFen()}`,
+          `position fen ${position}`,
           `go movetime ${ms}`,
         ].join('\n') + '\n';
         const worker = new Worker(WORKER_URL);

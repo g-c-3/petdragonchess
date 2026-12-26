@@ -283,7 +283,7 @@
     }
     if (window.cmMode && _shareData) { // Champion: the start position is the same every game, so the card shows the final one (84)
       _shareData.startBoard = customBoard.map(p => p ? { color: p.color, type: p.type } : null);
-      _shareData.boardLabel = 'CHAMPION MODE · AGAINST NIGHTWING';
+      _shareData.boardLabel = 'THE FINAL POSITION';
     } else if (!window.chMode && _shareData) { // Pet Dragon: the game code goes into the line above the board (DECISIONS.md 78)
       const seed = window.pdGameSeed && window.pdGameSeed();
       if (/^[A-Z0-9]{8}$/.test(seed || '')) _shareData.boardLabel = `${START_LABEL} · CODE ${seed.slice(0, 4)}-${seed.slice(4)}`;
