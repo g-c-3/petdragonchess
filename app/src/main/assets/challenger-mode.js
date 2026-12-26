@@ -17,8 +17,12 @@
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto}
     .ch-pick{position:relative;display:flex;flex:1 0 auto;flex-direction:column;gap:clamp(14px,2dvh,18px);width:100%;max-width:26rem;margin:0 auto}
     .pd-title{margin:auto 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:'Playfair Display',serif;line-height:1.1}
-    .pd-crest{width:clamp(48px,8.5dvh,80px);height:auto;margin-bottom:4px}
-    .pd-word{font-size:clamp(34px,11.5vw,46px);white-space:nowrap;background:linear-gradient(180deg,#fff3d6 10%,#f3cd8a 55%,#b9853f);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .pd-crest{position:relative;display:flex;flex:none;align-items:center;justify-content:center;--d:clamp(68px,calc(22dvh - 72px),136px);width:var(--d);height:var(--d);border-radius:50%;
+      margin-bottom:6px;box-shadow:0 0 28px 4px rgba(243,205,138,.28)}
+    .pd-crest::before{content:'';position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#f3cd8a 0 7.5deg,#4b3a82 0 15deg)}
+    .pd-crest::after{content:'';position:absolute;inset:7%;border-radius:50%;background:#121214;border:1.5px solid #f3cd8a}
+    .pd-crest img{position:relative;z-index:1;height:calc(var(--d) * .92);width:auto;clip-path:circle(calc(var(--d) * .42))}
+    .pd-word{font-size:clamp(34px,11.5vw,46px);white-space:nowrap;line-height:1.35;margin:-4px 0 -8px;padding:0 2px;background:linear-gradient(180deg,#fff3d6 10%,#f3cd8a 55%,#b9853f);-webkit-background-clip:text;background-clip:text;color:transparent}
     .pd-sub{display:flex;align-items:center;gap:10px;font-size:clamp(18px,5.4vw,22px);letter-spacing:.42em;color:#f6eedc}
     .pd-sub::before,.pd-sub::after{content:'';width:clamp(44px,15vw,66px);height:10px;background:repeating-conic-gradient(#e8b86d 0 25%,transparent 0 50%) 0 0/10px 10px;-webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000)}
     .pd-sub::after{transform:scaleX(-1)}
@@ -48,7 +52,7 @@
     #pd-info>*{max-width:26rem;margin-left:auto;margin-right:auto}
     .pd-head{display:flex;align-items:center;margin-left:-6px}
     .pd-head h2{flex:1;margin:0 44px 0 0;text-align:center;font-family:'Playfair Display',serif;font-size:28px;color:#f3cd8a}
-    #pd-info .pd-crest{display:block;margin:14px auto 0;width:72px}
+    #pd-info .pd-crest{--d:128px;margin:16px auto 0}
     #pd-info section{position:relative;margin-top:42px;padding:34px 18px 18px;border:1px solid var(--edge);border-radius:56px 56px 18px 18px;
       background:linear-gradient(180deg,color-mix(in srgb,var(--edge) 20%,transparent),rgba(255,255,255,.035) 45%)}
     .pd-medal{position:absolute;top:-26px;left:50%;transform:translateX(-50%);width:52px;height:52px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -57,7 +61,7 @@
     .pd-rule{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 2px;color:var(--edge);font-size:9px}
     .pd-rule::before,.pd-rule::after{content:'';width:54px;height:1px;background:linear-gradient(90deg,transparent,var(--edge))}
     .pd-rule::after{transform:scaleX(-1)}
-    #pd-info p{margin:10px 0 0;text-align:justify;text-align-last:center;hyphens:auto;line-height:1.65;color:#e2daef}
+    #pd-info p{margin:10px 0 0;text-align:justify;hyphens:none;line-height:1.65;color:#e2daef}
     .pd-end{margin-top:22px;text-align:center;color:#e8b86d;letter-spacing:.5em;font-size:18px}
     .ch-chosen{display:flex;justify-content:space-between;align-items:center;margin:.4rem 0;font-weight:700}
     .ch-chosen button{padding:.35rem .8rem;font-size:.8rem;font-family:inherit;color:inherit;border:2px solid rgba(245,166,35,.45);background:rgba(255,255,255,.06);border-radius:14px;cursor:pointer}
@@ -97,19 +101,14 @@
       'Every finished game is preserved in History & stats, ready to be replayed. Challenger and Chaos also accept an optional game code of four to twelve letters or numbers.']],
     ['The engines', '#e8b86d', '\u265A', [
       'Stockfish commands the Challenger Round, and Pet Dragon, written in Rust, presides over Chaos. Nightwing, crafted in C++ by the maker of this app, defends the Champion Round.',
-      'All three live on your phone, so the board is ready even without a connection.']],
+      'All three live on your device, so the board is ready even without a connection.']],
   ];
-  // A checkered diamond with a king: the emblem of the title and the information screen.
-  const CREST = '<svg class="pd-crest" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(45 50 50)">' +
-    '<rect x="18" y="18" width="64" height="64" fill="#2a1f52"/>' +
-    [...Array(16).keys()].filter(i => (i + (i >> 2)) % 2 === 0).map(i => `<rect x="${18 + 16 * (i % 4)}" y="${18 + 16 * (i >> 2)}" width="16" height="16" fill="#4b3a82"/>`).join('') +
-    '<rect x="15" y="15" width="70" height="70" fill="none" stroke="#f3cd8a" stroke-width="2"/></g>' +
-    '<circle cx="50" cy="50" r="27" fill="#171233" stroke="#e8b86d" stroke-width="1.5"/>' +
-    '<path fill="#f3cd8a" d="M47.5 28h5v5h5v5h-5v5c9-6 17 0 14 8-1 4-5 7-6 10l1 7H38.5l1-7c-1-3-5-6-6-10-3-8 5-14 14-8v-5h-5v-5h5zM36 66h28v5H36z"/></svg>';
+  // The app's own dragon in a ring of chessboard squares: the emblem of the title and the information screen.
+  const CREST = '<span class="pd-crest" aria-hidden="true"><img src="logo.png" alt=""></span>';
   // The same test champion-engine.js uses to pick its thread count.
   const phoneLine = () => (typeof SharedArrayBuffer !== 'undefined' && (navigator.hardwareConcurrency || 2) > 2
-    ? 'Your phone is equipped for multi-core thinking. Nightwing works on several cores at once, which gives it more thinking power.'
-    : 'On your phone, Nightwing thinks and plays on a single core. On supported phones, it calls upon several cores.');
+    ? 'Your device is equipped for multi\u2060-\u2060core thinking. Nightwing works on several cores at once, which gives it more thinking power.'
+    : 'On your device, Nightwing thinks and plays on a single core. On supported devices, it calls upon several cores.');
   const roundButton = (label, path) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pd-round' });
     b.setAttribute('aria-label', label);
@@ -152,7 +151,6 @@
     close.onclick = () => { info.hidden = true; };
     head.append(close, el('h2', '', 'How to play'));
     info.append(head);
-    info.lang = 'en'; // for hyphenation of the justified text
     info.insertAdjacentHTML('beforeend', CREST);
     const section = (title, edge, glyph, paragraphs) => {
       const box = el('section', '');
@@ -165,7 +163,7 @@
       info.append(box);
     };
     for (const part of INFO) section(...part);
-    section('Your phone', '#8fe0b0', '\u265F', [phoneLine()]);
+    section('Your device', '#8fe0b0', '\u265F', [phoneLine()]);
     const end = el('div', 'pd-end', '\u265C\uFE0E\u265E\uFE0E\u265D\uFE0E');
     end.setAttribute('aria-hidden', 'true');
     info.append(end);
