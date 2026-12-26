@@ -21,7 +21,7 @@
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto}
     .ch-pick{position:relative;display:flex;flex:1 0 auto;flex-direction:column;gap:clamp(14px,2dvh,18px);width:100%;max-width:26rem;margin:0 auto}
     .pd-title{margin:auto 0 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:'Playfair Display',serif;line-height:1.1}
-    .pd-crest{position:relative;display:flex;flex:none;align-items:center;justify-content:center;--d:clamp(68px,calc(22dvh - 72px),136px);width:var(--d);height:var(--d);border-radius:50%;
+    .pd-crest{position:relative;display:flex;flex:none;align-items:center;justify-content:center;--d:clamp(84px,calc(22dvh - 54px),150px);width:var(--d);height:var(--d);border-radius:50%;
       margin-bottom:6px;box-shadow:0 0 28px 4px rgba(243,205,138,.28)}
     .pd-crest::before{content:'';position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#f3cd8a 0 7.5deg,#4b3a82 0 15deg)}
     .pd-crest::after{content:'';position:absolute;inset:7%;border-radius:50%;background:#121214;border:1.5px solid #f3cd8a}

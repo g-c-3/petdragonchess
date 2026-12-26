@@ -185,7 +185,7 @@ def main() -> None:
                 "const labelText = d.boardLabel === '' ? '' : (d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION');", 1)
     src = patch(src, "  ctx.fillText(labelText, W / 2, labelY);", "  if (labelText) ctx.fillText(labelText, W / 2, labelY);", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
-                '<script src="backup.js"></script><script src="challenger-mode.js"></script>\n</head>', 1)
+                '<script src="backup.js"></script><script src="dragon.js"></script><script src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")
 
     pkg = ASSETS / "pkg"
