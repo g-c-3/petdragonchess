@@ -35,18 +35,22 @@
       const history = document.getElementById('ch-history');
       return history && !history.hidden ? null : home;
     };
-    let last = 0;
+    let last = 0, drawn = '';
+    const still = matchMedia('(prefers-reduced-motion: reduce)'); // device animations off: one still picture
     const frame = now => {
       requestAnimationFrame(frame);
       if (now - last < 45) return; // about 20 pictures a second is enough for slow fire
       const dt = Math.min(.08, (now - last) / 1000); last = now;
       const node = crest(), box = node && node.getBoundingClientRect();
       can.hidden = !box || !box.width || !!document.querySelector('.pd-locked');
-      if (can.hidden) return;
+      if (can.hidden) { drawn = ''; return; }
       const d = box.width, side = Math.round(d * 2.2), dpr = 1;
       if (can.width !== Math.round(side * dpr)) { can.width = can.height = Math.round(side * dpr); can.style.width = can.style.height = side + 'px'; }
       can.style.left = box.left + d / 2 - side / 2 + 'px';
       can.style.top = box.top + d / 2 - side / 2 + 'px';
+      const place = `${box.left}|${box.top}|${d}`;
+      if (still.matches && drawn === place) return;
+      drawn = place;
       x.setTransform(dpr, 0, 0, dpr, side * dpr / 2, side * dpr / 2);
       x.clearRect(-side / 2, -side / 2, side, side);
       x.globalCompositeOperation = 'lighter';
