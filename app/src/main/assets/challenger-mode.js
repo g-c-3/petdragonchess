@@ -51,9 +51,8 @@
       padding:calc(10px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px))}
     #pd-info[hidden]{display:none}
     #pd-info>*{max-width:26rem;margin-left:auto;margin-right:auto}
-    .pd-head{display:flex;align-items:center;margin-left:-6px}
-    .pd-head h2{flex:1;margin:0 44px 0 0;text-align:center;font-family:'Playfair Display',serif;font-size:28px;color:#f3cd8a}
-    #pd-info .pd-crest{--d:128px;margin:16px auto 0}
+    #pd-info h2{margin-top:8px;margin-bottom:0;text-align:center;font-family:'Playfair Display',serif;font-size:28px;color:#f3cd8a}
+    #pd-info>.pd-round{position:absolute;margin:0}
     #pd-info section{position:relative;margin-top:42px;padding:34px 18px 18px;border:1px solid var(--edge);border-radius:56px 56px 18px 18px;
       background:linear-gradient(180deg,color-mix(in srgb,var(--edge) 20%,transparent),rgba(255,255,255,.035) 45%)}
     .pd-medal{position:absolute;top:-26px;left:50%;transform:translateX(-50%);width:52px;height:52px;box-sizing:border-box;border-radius:50%;display:flex;align-items:center;justify-content:center;
@@ -144,12 +143,11 @@
     const info = document.createElement('div');
     info.id = 'pd-info';
     info.hidden = true;
-    const head = el('div', 'pd-head');
     const close = roundButton('Back', 'M15 5l-7 7 7 7');
     close.onclick = () => { info.hidden = true; };
-    head.append(close, el('h2', '', 'How to play'));
-    info.append(head);
+    info.append(close);
     info.insertAdjacentHTML('beforeend', CREST);
+    info.append(el('h2', '', 'How to play'));
     const section = (title, edge, glyph, paragraphs) => {
       const box = el('section', '');
       box.style.setProperty('--edge', edge);
@@ -172,11 +170,19 @@
     top.append(about);
     const hint = el('p', 'pd-hint', 'Tap \u24D8 to read the rules before you play.');
     about.onclick = () => {
-      info.hidden = false;
-      info.scrollTop = 0;
       try { localStorage.setItem(READ, '1'); } catch (error) { /* not kept: asked again next time */ }
       pick.classList.remove('pd-locked');
       hint.hidden = true;
+      // Back and the dragon take the exact places of the ⓘ button and the dragon on the home screen.
+      const from = about.getBoundingClientRect();
+      const emblem = pick.querySelector('.pd-crest').getBoundingClientRect();
+      info.hidden = false;
+      info.scrollTop = 0;
+      const crest = info.querySelector('.pd-crest');
+      close.style.left = from.left + 'px';
+      close.style.top = from.top + 'px';
+      crest.style.setProperty('--d', emblem.width + 'px');
+      crest.style.marginTop = emblem.top - parseFloat(getComputedStyle(info).paddingTop) + 'px';
     };
     const title = el('h1', 'pd-title');
     title.setAttribute('aria-label', 'Pet Dragon Chess');
