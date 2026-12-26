@@ -38,11 +38,38 @@
   let box = null, note = null, upd = null, done = false, avail = null, version = '', updates = false;
   const send = op => window.AndroidBridge && window.AndroidBridge.postMessage(op);
   const button = (text, act) => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: act });
+  // Opens and closes with the information page's timing: the dragon stays put while everything else changes places.
+  let moving = false;
+  const still = () => window.pdStill || matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function morph(opening) {
+    const ms = opening ? 460 : 340, easing = 'cubic-bezier(.2,.7,.2,1)';
+    const run = (node, from, delay = 0) => node.animate(opening ? [from, {}] : [{}, from],
+      { duration: ms, delay: opening ? delay : 0, easing, fill: 'both' });
+    const [heading, ...rest] = box.querySelector('.pd-set').children;
+    const parts = [run(box, { opacity: 0 }),
+      run(heading, { opacity: 0, transform: 'translateY(22px) scale(.86)' }, 90),
+      run(box.querySelector('.pd-round'), { transform: 'rotate(-120deg)' }),
+      ...rest.map((node, i) => run(node, { opacity: 0, transform: 'translateY(60px)' }, 45 * (i + 1)))];
+    for (const node of document.querySelectorAll('.pd-word,.pd-sub,.ch-card,.ch-h-open')) {
+      parts.push(node.animate(opening ? [{}, { opacity: 0 }] : [{ opacity: 0 }, {}],
+        { duration: opening ? 90 : ms * 0.45, delay: opening ? 0 : ms * 0.55, fill: 'both' }));
+    }
+    return { done: Promise.all(parts.map(a => a.finished)), clear: () => parts.forEach(a => a.cancel()) };
+  }
   function close() {
     if (!box) return false;
-    box.remove();
-    box = null;
-    if (done) location.reload(); // the page reads its data when it starts
+    if (moving) return true;
+    const end = () => {
+      box.remove();
+      box = null;
+      moving = false;
+      if (done) location.reload(); // the page reads its data when it starts
+    };
+    if (still()) { end(); return true; }
+    moving = true;
+    box.scrollTo({ top: 0 });
+    const m = morph(false);
+    m.done.then(() => { end(); m.clear(); });
     return true;
   }
 
@@ -119,8 +146,7 @@
     panel.append(Object.assign(document.createElement('h2'), { textContent: 'Settings' }),
       head('Your data'), about, button('Export data', save), button('Import data', pick), head('App'), upd, note);
     const css = document.createElement('style');
-    css.textContent = `#pd-data{position:fixed;inset:0;z-index:2100;overflow-y:auto;background:radial-gradient(115% 52% at 50% 0%,#2e2154 0%,#0c0914 55%,#000 100%);color:#f6eedc;font-family:'DM Sans',sans-serif;text-align:center;animation:pd-in .3s}
-      @keyframes pd-in{from{opacity:0}}
+    css.textContent = `#pd-data{position:fixed;inset:0;z-index:2100;overflow-y:auto;background:radial-gradient(115% 52% at 50% 0%,#2e2154 0%,#0c0914 55%,#000 100%);color:#f6eedc;font-family:'DM Sans',sans-serif;text-align:center}
       #pd-data .pd-set{max-width:360px;margin:0 auto;padding:0 20px 30px}
       #pd-data h2{margin:0 0 18px;font:700 34px 'Playfair Display',serif;color:#f3cd8a}
       #pd-data h3{margin:22px 0 6px;font:600 20px 'Playfair Display',serif}
@@ -128,6 +154,7 @@
       #pd-data .pd-set button{display:block;width:100%;margin-top:10px;padding:13px;border-radius:14px;border:1px solid rgba(232,184,109,.45);background-color:#2a2145;color:#f3e4c4;font:inherit;font-size:15px;cursor:pointer}`;
     box.append(panel, crest, back, css);
     document.body.append(box);
+    if (!still()) { const m = morph(true); m.done.then(m.clear, () => {}); }
     idle();
     send('version');
   }
