@@ -4,8 +4,9 @@
     const css = document.createElement('style');
     css.textContent = `.pd-crest::before,.pd-crest::after{display:none!important}
       .pd-crest img{clip-path:none!important;-webkit-mask-image:radial-gradient(closest-side,#000 68%,transparent 98%)}
-      #pd-fire{position:fixed;z-index:2200;pointer-events:none;mix-blend-mode:screen}`;
+      #pd-fire{position:fixed;z-index:2200;pointer-events:none}`;
     const can = Object.assign(document.createElement('canvas'), { id: 'pd-fire' });
+    can.setAttribute('aria-hidden', 'true');
     document.head.append(css);
     document.body.append(can);
     const x = can.getContext('2d');
@@ -23,7 +24,7 @@
       return { fire, x: Math.cos(a) * r, y: Math.sin(a) * r, vx: (R() - .5) * .07, vy: -.02 - R() * .11,
         size: fire ? .16 + R() * .26 : .012 + R() * .035, life: 1.4 + R() * 3, age: 0, sway: R() * 6.283, rate: .6 + R() * 2.2 };
     };
-    for (let i = 0; i < 190; i++) { const b = born(i < 70); b.age = R() * b.life; bits.push(b); }
+    for (let i = 0; i < 110; i++) { const b = born(i < 40); b.age = R() * b.life; bits.push(b); }
     // Whichever dragon is on the page in front; none on the board.
     const crest = () => {
       const data = document.querySelector('#pd-data .pd-crest');
@@ -37,11 +38,12 @@
     let last = 0;
     const frame = now => {
       requestAnimationFrame(frame);
-      const dt = Math.min(.05, (now - last) / 1000); last = now;
+      if (now - last < 45) return; // about 20 pictures a second is enough for slow fire
+      const dt = Math.min(.08, (now - last) / 1000); last = now;
       const node = crest(), box = node && node.getBoundingClientRect();
       can.hidden = !box || !box.width || !!document.querySelector('.pd-locked');
       if (can.hidden) return;
-      const d = box.width, side = Math.round(d * 2.2), dpr = Math.min(2, devicePixelRatio || 1);
+      const d = box.width, side = Math.round(d * 2.2), dpr = 1;
       if (can.width !== Math.round(side * dpr)) { can.width = can.height = Math.round(side * dpr); can.style.width = can.style.height = side + 'px'; }
       can.style.left = box.left + d / 2 - side / 2 + 'px';
       can.style.top = box.top + d / 2 - side / 2 + 'px';
