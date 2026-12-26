@@ -34,6 +34,7 @@ class AndroidBridge(private val activity: MainActivity, private val host: String
             "version" -> activity.runJs("window.pdVersion&&window.pdVersion(" + JSONObject.quote(activity.updater.version) + "," + activity.updater.enabled + ")")
             "checkUpdate" -> activity.updater.check()
             "installUpdate" -> activity.updater.install()
+            "importFile" -> activity.pickBackup()
         }
     }
 

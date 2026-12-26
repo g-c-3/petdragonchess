@@ -18,11 +18,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
 
@@ -32,6 +36,34 @@ class MainActivity : ComponentActivity() {
 
     fun runJs(js: String) {
         runOnUiThread { webView?.evaluateJavascript(js, null) }
+    }
+
+    // Import: the person picks one file in the system picker; only its text is handed to the page.
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) thread {
+            val text = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val part = ByteArray(65536)
+                    while (true) {
+                        val n = input.read(part)
+                        if (n < 0) break
+                        out.write(part, 0, n)
+                        check(out.size() <= MAX_BACKUP)
+                    }
+                    out.toString("UTF-8")
+                }
+            }.getOrNull()
+            val arg = if (text == null) "null" else JSONObject.quote(text)
+            runJs("window.pdBackup&&window.pdBackup.received($arg)")
+        }
+    }
+
+    fun pickBackup() {
+        runOnUiThread {
+            runCatching { picker.launch(arrayOf("*/*")) }
+                .onFailure { runJs("window.pdBackup&&window.pdBackup.received(null)") }
+        }
     }
 
     // Everything is served from this virtual https origin, so ES-module import(),
@@ -151,6 +183,10 @@ class MainActivity : ComponentActivity() {
         return runCatching {
             WebViewCompat.getProfile(view).setCrossOriginIsolatedAllowlist(setOf("https://$host"))
         }.isSuccess
+    }
+
+    private companion object {
+        const val MAX_BACKUP = 8 * 1024 * 1024
     }
 
     override fun onResume() { super.onResume(); webView?.onResume() }

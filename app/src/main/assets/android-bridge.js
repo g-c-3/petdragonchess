@@ -221,6 +221,7 @@
 
   window.pdBack = function () {
     var setup = byId('setup-overlay');
+    if (window.pdBackup && window.pdBackup.close()) { last = 0; return true; }
     if (!setup || !window.pdCloseCard) return 'leave';
     var modal = setup.querySelector('.setup-modal');
     if (closeLayer(setup, modal, byId('ch-history'))) { last = 0; return true; }

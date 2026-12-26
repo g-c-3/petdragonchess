@@ -34,7 +34,8 @@
     .pd-round{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
     .pd-round span{width:32px;height:32px;box-sizing:border-box;border-radius:50%;border:1px solid rgba(232,184,109,.32);display:flex;align-items:center;justify-content:center}
     .pd-round svg{width:17px;height:17px;fill:none;stroke:#cdb48a;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-    .pd-top{position:absolute;top:0;left:-6px}
+    .pd-top{position:absolute;top:0;left:-6px;right:-6px;display:flex;justify-content:space-between}
+    .pd-locked .pd-gear{visibility:hidden}
     .ch-card{position:relative;flex:none;width:100%;min-height:clamp(116px,17dvh,160px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
       font-family:'DM Sans',sans-serif;color:#f6eedc;text-align:center;cursor:pointer;border:1px solid var(--edge);border-radius:64px 64px 18px 18px;
       background:linear-gradient(180deg,var(--top),#1b1538 90%);box-shadow:0 14px 30px rgba(0,0,0,.45);transition:transform .2s ease}
@@ -200,6 +201,10 @@
     const top = el('div', 'pd-top');
     const about = roundButton('Information', 'M12 11v7M12 6.5v.5');
     top.append(about);
+    const gear = roundButton('Your data', 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M10.3 3h3.4l.5 2.4 1.7 1 2.3-.8 1.7 3-1.8 1.6v2l1.8 1.6-1.7 3-2.3-.8-1.7 1-.5 2.4h-3.4l-.5-2.4-1.7-1-2.3.8-1.7-3 1.8-1.6v-2L4.1 8.6l1.7-3 2.3.8 1.7-1z');
+    gear.classList.add('pd-gear');
+    gear.onclick = () => window.pdBackup.open();
+    top.append(gear);
     const hint = el('p', 'pd-hint', 'Tap \u24D8 to read the rules before you play.');
     about.onclick = () => {
       try { localStorage.setItem(READ, '1'); } catch (error) { /* not kept: asked again next time */ }
