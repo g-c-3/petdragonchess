@@ -39,12 +39,12 @@
       const history = document.getElementById('ch-history');
       return history && !history.hidden ? null : home;
     };
-    let last = 0, drawn = '';
+    let last = 0, drawn = '', resting = 0;
     const still = matchMedia('(prefers-reduced-motion: reduce)'); // device animations off: one still picture
     const frame = now => {
       if (now - last < 45) { requestAnimationFrame(frame); return; }
       const dt = Math.min(.08, (now - last) / 1000); last = now;
-      const calm = () => setTimeout(() => requestAnimationFrame(frame), 400);
+      const calm = () => { resting = setTimeout(() => { resting = 0; requestAnimationFrame(frame); }, 400); };
       const node = crest(), box = node && node.getBoundingClientRect();
       const off = !box || !box.width || !!document.querySelector('.pd-locked');
       if (can.hidden !== off) can.hidden = off; // the page is only touched when something changes
@@ -72,6 +72,14 @@
       });
     };
     requestAnimationFrame(frame);
+    // A page change ends the rest at once, so the fire is there with the dragon.
+    new MutationObserver(() => {
+      if (!resting) return;
+      clearTimeout(resting);
+      resting = 0;
+      last = 0;
+      frame(performance.now());
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'hidden'] });
   });
 
   // Title tap: the board makes way for the dragon, then returns. Clocks wait, and start half a second after.
