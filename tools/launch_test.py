@@ -112,6 +112,10 @@ def tap(point):
 
 
 def fail(title, nodes):
+    # Why the screen could not be read, and what the page logged.
+    r = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/pd.xml"], capture_output=True, text=True)
+    note("warning", "screen reader says", (r.stdout + r.stderr)[-600:])
+    note("warning", "page log", adb("logcat", "-d", "-t", "40", "-s", "chromium:I", "AndroidRuntime:E", check=False)[-1800:])
     labels = sorted({n[0] for n in nodes})
     note("error", title, "Labels seen (%d): %s" % (len(labels), " | ".join(labels)[:2800]))
     log = adb("logcat", "-d", "-t", "400", "-s", "chromium:W", "WebView:W", "AndroidRuntime:E", check=False)

@@ -42,20 +42,21 @@
     let last = 0, drawn = '';
     const still = matchMedia('(prefers-reduced-motion: reduce)'); // device animations off: one still picture
     const frame = now => {
-      requestAnimationFrame(frame);
-      if (now - last < 45) return; // about 20 pictures a second is enough for slow fire
+      if (now - last < 45) { requestAnimationFrame(frame); return; }
       const dt = Math.min(.08, (now - last) / 1000); last = now;
+      const calm = () => setTimeout(() => requestAnimationFrame(frame), 400);
       const node = crest(), box = node && node.getBoundingClientRect();
       const off = !box || !box.width || !!document.querySelector('.pd-locked');
       if (can.hidden !== off) can.hidden = off; // the page is only touched when something changes
-      if (off) { drawn = ''; return; }
+      if (off) { drawn = ''; calm(); return; }
       const d = box.width, side = Math.round(d * 2.2), dpr = 1;
       if (can.width !== Math.round(side * dpr)) { can.width = can.height = Math.round(side * dpr); can.style.width = can.style.height = side + 'px'; }
       can.style.left = box.left + d / 2 - side / 2 + 'px';
       can.style.top = box.top + d / 2 - side / 2 + 'px';
       const place = `${box.left}|${box.top}|${d}`;
-      if ((window.pdStill || still.matches) && drawn === place) return;
+      if ((window.pdStill || still.matches) && drawn === place) { calm(); return; }
       drawn = place;
+      requestAnimationFrame(frame);
       x.setTransform(dpr, 0, 0, dpr, side * dpr / 2, side * dpr / 2);
       x.clearRect(-side / 2, -side / 2, side, side);
       x.globalCompositeOperation = 'lighter';
