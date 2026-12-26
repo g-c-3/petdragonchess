@@ -1,11 +1,12 @@
 // The dragon's fire on the home, information and settings pages, and the title tap on the board (DECISIONS.md 94).
 (() => {
+  let can = null;
   addEventListener('DOMContentLoaded', () => {
     const css = document.createElement('style');
     css.textContent = `.pd-crest::before,.pd-crest::after{display:none!important}
       .pd-crest img{clip-path:none!important;-webkit-mask-image:radial-gradient(closest-side,#000 68%,transparent 98%)}
       #pd-fire{position:fixed;z-index:2200;pointer-events:none}`;
-    const can = Object.assign(document.createElement('canvas'), { id: 'pd-fire' });
+    can = Object.assign(document.createElement('canvas'), { id: 'pd-fire' });
     can.setAttribute('aria-hidden', 'true');
     document.head.append(css);
     window.AndroidBridge?.postMessage('version'); // the reply also says whether device animations are off
@@ -28,6 +29,8 @@
     for (let i = 0; i < 110; i++) { const b = born(i < 40); b.age = R() * b.life; bits.push(b); }
     // Whichever dragon is on the page in front; none on the board.
     const crest = () => {
+      const veil = document.querySelector('#pd-veil .pd-flame');
+      if (veil) return veil;
       const data = document.querySelector('#pd-data .pd-crest');
       if (data) return data;
       const info = document.getElementById('pd-info');
@@ -43,8 +46,9 @@
       if (now - last < 45) return; // about 20 pictures a second is enough for slow fire
       const dt = Math.min(.08, (now - last) / 1000); last = now;
       const node = crest(), box = node && node.getBoundingClientRect();
-      can.hidden = !box || !box.width || !!document.querySelector('.pd-locked');
-      if (can.hidden) { drawn = ''; return; }
+      const off = !box || !box.width || !!document.querySelector('.pd-locked');
+      if (can.hidden !== off) can.hidden = off; // the page is only touched when something changes
+      if (off) { drawn = ''; return; }
       const d = box.width, side = Math.round(d * 2.2), dpr = 1;
       if (can.width !== Math.round(side * dpr)) { can.width = can.height = Math.round(side * dpr); can.style.width = can.style.height = side + 'px'; }
       can.style.left = box.left + d / 2 - side / 2 + 'px';
@@ -86,18 +90,27 @@
       const r = board.getBoundingClientRect();
       const veil = document.createElement('div');
       veil.style.cssText = 'position:fixed;inset:0;z-index:2050';
+      veil.id = 'pd-veil';
+      const d = Math.min(r.width, r.height) * .55; // the fire reaches a little past the dragon
+      const dragon = Object.assign(document.createElement('div'), { className: 'pd-crest' });
+      dragon.classList.add('pd-flame');
+      dragon.style.cssText = `position:absolute;left:${r.left + (r.width - d) / 2}px;top:${r.top + (r.height - d) / 2}px;width:${d}px;height:${d}px`;
       const img = Object.assign(document.createElement('img'), { src: 'logo.png', alt: '' });
-      img.style.cssText = `position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;object-fit:contain`;
-      veil.append(img);
+      img.style.cssText = 'width:100%;height:100%;-webkit-mask-image:radial-gradient(closest-side,#000 68%,transparent 98%)';
+      dragon.append(img);
+      veil.append(dragon);
       document.body.append(veil);
       const fade = (node, frames, ms) => node.animate(frames, { duration: ms, fill: 'forwards' }).finished;
       const off = board.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
-      await fade(img, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1)' }], 500);
-      await new Promise(done => setTimeout(done, 700));
+      fade(can, [{ opacity: 0 }, { opacity: 1 }], 500);
+      await fade(img, [{ opacity: 0 }, { opacity: 1 }], 500);
+      await new Promise(done => setTimeout(done, 1200));
+      fade(can, [{ opacity: 1 }, { opacity: 0 }], 500);
       await fade(img, [{ opacity: 1 }, { opacity: 0 }], 500);
       off.cancel();
       await fade(board, [{ opacity: 0 }, { opacity: 1 }], 350);
       veil.remove();
+      can.getAnimations().forEach(a => a.cancel());
       setTimeout(() => { held = false; if (want) start(want); }, 500);
     }, true);
   });
