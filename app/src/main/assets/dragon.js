@@ -4,7 +4,7 @@
   addEventListener('DOMContentLoaded', () => {
     const css = document.createElement('style');
     css.textContent = `.pd-crest::before,.pd-crest::after{display:none!important}
-      .pd-crest img{clip-path:none!important;-webkit-mask-image:radial-gradient(closest-side,#000 68%,transparent 98%)}
+      .pd-crest img{clip-path:none!important}
       #pd-fire{position:fixed;z-index:2200;pointer-events:none}`;
     can = Object.assign(document.createElement('canvas'), { id: 'pd-fire' });
     can.setAttribute('aria-hidden', 'true');
@@ -96,8 +96,8 @@
       const dragon = Object.assign(document.createElement('div'), { className: 'pd-crest' });
       dragon.classList.add('pd-flame');
       dragon.style.cssText = `position:absolute;left:${r.left + (r.width - d) / 2}px;top:${r.top + (r.height - d) / 2}px;width:${d}px;height:${d}px`;
-      const img = Object.assign(document.createElement('img'), { src: 'logo.png', alt: '' });
-      img.style.cssText = 'width:100%;height:100%;-webkit-mask-image:radial-gradient(closest-side,#000 68%,transparent 98%)';
+      const img = Object.assign(document.createElement('img'), { src: 'logo-soft.png', alt: '' });
+      img.style.cssText = 'width:100%;height:100%;object-fit:contain';
       dragon.append(img);
       veil.append(dragon);
       document.body.append(veil);

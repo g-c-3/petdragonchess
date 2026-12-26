@@ -108,7 +108,7 @@
       'Both live on your device, so the board is ready even without a connection.']],
   ];
   // The app's own dragon in a ring of chessboard squares: the emblem of the title and the information screen.
-  const CREST = '<span class="pd-crest" aria-hidden="true"><img src="logo.png" alt=""></span>';
+  const CREST = '<span class="pd-crest" aria-hidden="true"><img src="logo-soft.png" alt=""></span>';
   // The same test champion-engine.js uses to pick its thread count.
   const phoneLine = () => (typeof SharedArrayBuffer !== 'undefined' && (navigator.hardwareConcurrency || 2) > 2
     ? 'Your device is equipped for multi\u2060-\u2060core thinking. Nightwing works on several cores at once, which gives it more thinking power.'
