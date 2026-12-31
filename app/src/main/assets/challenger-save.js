@@ -372,3 +372,6 @@ window.pdResumeGame = function (mode = 'ch') {
 window.setupPickTier = tier => setupPickDifficulty(tier * 4 + selectedDifficulty % 4);
 window._riggerPickTier = (side, tier) =>
   _riggerPickLevel(side, tier * 4 + (side === 'eng' ? selectedDifficulty : riggerPlayerDifficulty) % 4);
+
+// Thinking time grows with the level: 0.3 s at level 1 to 6 s at level 20, every round, both sides (DECISIONS.md 100).
+window._moveTimeFor = preset => (DIFFICULTY_PRESETS.indexOf(preset) + 1) * 300;
