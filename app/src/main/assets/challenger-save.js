@@ -366,3 +366,9 @@ window.pdResumeGame = function (mode = 'ch') {
 
   }
 };
+
+// Choosing another difficulty keeps the level (I to IV) the player had, on the New Game card and in the in-game
+// picker, in every round (DECISIONS.md 98). The page starts each difficulty at I.
+window.setupPickTier = tier => setupPickDifficulty(tier * 4 + selectedDifficulty % 4);
+window._riggerPickTier = (side, tier) =>
+  _riggerPickLevel(side, tier * 4 + (side === 'eng' ? selectedDifficulty : riggerPlayerDifficulty) % 4);

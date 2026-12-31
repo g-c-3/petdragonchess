@@ -1,0 +1,5 @@
+# Generated or packed page files: keep them out of text searches and change views (DECISIONS.md 99).
+app/src/main/assets/index.html -diff
+app/src/main/assets/lib/** -diff
+app/src/main/assets/nightwing/nightwing*.js -diff
+app/src/main/assets/pkg/** -diff
