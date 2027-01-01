@@ -70,7 +70,8 @@ transform:translate(-50%,-50%) rotate(var(--turn));animation:tp-note var(--ms) e
 @keyframes tp-note{0%,100%{opacity:0;scale:.86}14%,84%{opacity:1;scale:1}}
 .tp-board .tp-in img{animation:tp-in .7s cubic-bezier(.2,1.6,.4,1) both}@keyframes tp-in{from{scale:0;opacity:0}}
 .tp-note.hold{animation:tp-hold .25s ease both}@keyframes tp-hold{from{opacity:0;scale:.86}}
-.tp-board .tp-lit::before{box-shadow:inset 0 0 0 3px #f5c542,inset 0 0 16px #f5c542}
+.tp-board .tp-lit-del{--lit:#ff4d5e}.tp-board .tp-lit-add{--lit:#3ddc84}.tp-board .tp-lit-swap{--lit:#f5c542}
+.tp-board .tp-lit::before{box-shadow:inset 0 0 0 4px var(--lit),inset 0 0 .9rem var(--lit)} /* Single Player's colours (57) */
 .tp-board .tp-gone img{position:absolute;inset:0;width:100%;height:100%;animation:tp-out 1.4s linear forwards}@keyframes tp-out{20%{scale:1.2;opacity:1}to{scale:0;opacity:0;rotate:35deg}}`;
 document.head.append(css);
 
@@ -113,7 +114,7 @@ export async function mutate(model, ui) {
   caption(ui.root, '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}` : `Swapped: ${names.join(' and ')}`), 2 * STEP + 600);
   ui.sound(kind);
   let last = before;
-  const lit = new Set(); // changed squares stay gold until the captions fade
+  const lit = new Map(); // changed squares stay lit until the captions fade
   for (const next of [half, after]) { // White's change, then Black's (DECISIONS.md 56)
     if (!ui.alive()) return;
     ui.show(next);
@@ -121,11 +122,11 @@ export async function mutate(model, ui) {
     next.forEach((p, i) => {
       const old = last[i];
       if (old?.type === p?.type && old?.color === p?.color) return;
-      lit.add(i);
+      lit.set(i, !p ? 'del' : !old ? 'add' : 'swap');
       cells[i].classList.add(p ? 'tp-in' : 'tp-gone');
       if (!p) cells[i].insertAdjacentHTML('beforeend', ui.img(old.color, old.type));
     });
-    for (const i of lit) cells[i].classList.add('tp-lit');
+    for (const [i, kind] of lit) cells[i].classList.add('tp-lit', 'tp-lit-' + kind);
     last = next;
     await wait(STEP);
   }
