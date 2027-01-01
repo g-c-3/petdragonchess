@@ -69,10 +69,12 @@ font-size:16px;font-weight:500;color:#ffe3a6;background:rgba(22,18,40,.94);borde
 transform:translate(-50%,-50%) rotate(var(--turn));animation:tp-note var(--ms) ease both}
 @keyframes tp-note{0%,100%{opacity:0;scale:.86}14%,84%{opacity:1;scale:1}}
 .tp-board .tp-in img{animation:tp-in .7s cubic-bezier(.2,1.6,.4,1) both}@keyframes tp-in{from{scale:0;opacity:0}}
-.tp-board .tp-in,.tp-board .tp-gone{box-shadow:inset 0 0 0 3px #f5c542,inset 0 0 16px #f5c542}
-.tp-board .tp-gone img{position:absolute;inset:0;width:100%;height:100%;animation:tp-out 1.1s ease-in forwards}@keyframes tp-out{35%{scale:1.18}to{scale:0;opacity:0;rotate:35deg}}`;
+.tp-note.hold{animation:tp-hold .25s ease both}@keyframes tp-hold{from{opacity:0;scale:.86}}
+.tp-board .tp-lit::before{box-shadow:inset 0 0 0 3px #f5c542,inset 0 0 16px #f5c542}
+.tp-board .tp-gone img{position:absolute;inset:0;width:100%;height:100%;animation:tp-out 1.4s linear forwards}@keyframes tp-out{20%{scale:1.2;opacity:1}to{scale:0;opacity:0;rotate:35deg}}`;
 document.head.append(css);
 
+// ms 0: stays until another caption replaces it.
 function caption(root, text, ms) {
   root.querySelectorAll('.tp-note').forEach(n => n.remove());
   const grid = root.querySelector('.tp-board');
@@ -81,18 +83,21 @@ function caption(root, text, ms) {
   const room = grid.getBoundingClientRect().top - bar.getBoundingClientRect().bottom >= 48;
   for (const [y, turn] of [[room ? top - 25 : top + height * 0.375, '180deg'], [room ? top + height + 25 : top + height * 0.625, '0deg']]) {
     const note = document.createElement('div');
-    note.className = 'tp-note';
+    note.className = ms ? 'tp-note' : 'tp-note hold';
     note.textContent = text;
     note.style.cssText = `top:${y}px;--turn:${turn};--ms:${ms}ms`;
     root.append(note);
-    setTimeout(() => note.remove(), ms);
+    if (ms) setTimeout(() => note.remove(), ms);
   }
 }
 
 // ui: alive(), root, img(color, type), show(board or null), sound(kind)
 export async function mutate(model, ui) {
   const before = model.board().flat();
+  const slow = setTimeout(() => caption(ui.root, '⚡ Mutating…', 0), 150); // only when a mutation is being chosen
   const result = await model.check(ui.alive);
+  clearTimeout(slow);
+  ui.root.querySelectorAll('.tp-note.hold').forEach(n => n.remove());
   if (!result || !ui.alive()) return;
   if (result.postponed) { caption(ui.root, '⚡ Mutation waits one more move', WARN); await wait(WARN); return; }
   if (result.type === 'warn') {
@@ -108,6 +113,7 @@ export async function mutate(model, ui) {
   caption(ui.root, '⚡ ' + (kind === 'add' ? `Added: ${names[0]}` : kind === 'del' ? `Removed: ${names[0]}` : `Swapped: ${names.join(' and ')}`), 2 * STEP + 600);
   ui.sound(kind);
   let last = before;
+  const lit = new Set(); // changed squares stay gold until the captions fade
   for (const next of [half, after]) { // White's change, then Black's (DECISIONS.md 56)
     if (!ui.alive()) return;
     ui.show(next);
@@ -115,10 +121,13 @@ export async function mutate(model, ui) {
     next.forEach((p, i) => {
       const old = last[i];
       if (old?.type === p?.type && old?.color === p?.color) return;
+      lit.add(i);
       cells[i].classList.add(p ? 'tp-in' : 'tp-gone');
       if (!p) cells[i].insertAdjacentHTML('beforeend', ui.img(old.color, old.type));
     });
+    for (const i of lit) cells[i].classList.add('tp-lit');
     last = next;
     await wait(STEP);
   }
+  await wait(600);
 }
