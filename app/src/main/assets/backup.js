@@ -130,7 +130,7 @@
     const back = gear.cloneNode();
     back.className = 'pd-round';
     back.setAttribute('aria-label', 'Back');
-    back.innerHTML = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span>';
+    back.innerHTML = '<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>';
     back.onclick = close;
     back.style.cssText = `position:absolute;left:${g.left}px;top:${g.top}px;margin:0`;
     const crest = home.cloneNode(true);

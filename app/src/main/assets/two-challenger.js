@@ -68,11 +68,10 @@ css.textContent = `.tp-note{position:absolute;left:50%;z-index:5;pointer-events:
 font-size:16px;font-weight:500;color:#ffe3a6;background:rgba(22,18,40,.94);border:1px solid #f5c542;box-shadow:0 0 22px rgba(245,197,66,.55),0 6px 18px rgba(0,0,0,.5);
 transform:translate(-50%,-50%) rotate(var(--turn));animation:tp-note var(--ms) ease both}
 @keyframes tp-note{0%,100%{opacity:0;scale:.86}14%,84%{opacity:1;scale:1}}
-.tp-board .tp-in img{animation:tp-in .7s cubic-bezier(.2,1.6,.4,1) both}@keyframes tp-in{from{scale:0;opacity:0}}
+.tp-board .sq img{position:relative}
 .tp-note.hold{animation:tp-hold .25s ease both}@keyframes tp-hold{from{opacity:0;scale:.86}}
 .tp-board .tp-lit-del{--lit:#ff4d5e}.tp-board .tp-lit-add{--lit:#3ddc84}.tp-board .tp-lit-swap{--lit:#f5c542}
-.tp-board .tp-lit::before{box-shadow:inset 0 0 0 4px var(--lit),inset 0 0 .9rem var(--lit)} /* Single Player's colours (57) */
-.tp-board .tp-gone img{position:absolute;inset:0;width:100%;height:100%;animation:tp-out 1.4s linear forwards}@keyframes tp-out{20%{scale:1.2;opacity:1}to{scale:0;opacity:0;rotate:35deg}}`;
+.tp-board .tp-lit::before{box-shadow:inset 0 0 0 4px var(--lit),inset 0 0 .9rem var(--lit)} /* Single Player's colours (57) */`;
 document.head.append(css);
 
 // ms 0: stays until another caption replaces it.
@@ -119,14 +118,21 @@ export async function mutate(model, ui) {
     if (!ui.alive()) return;
     ui.show(next);
     const cells = ui.root.querySelectorAll('.tp-board .sq');
+    const marks = [], code = p => p ? p.color + p.type : null;
     next.forEach((p, i) => {
       const old = last[i];
       if (old?.type === p?.type && old?.color === p?.color) return;
       lit.set(i, !p ? 'del' : !old ? 'add' : 'swap');
-      cells[i].classList.add(p ? 'tp-in' : 'tp-gone');
-      if (!p) cells[i].insertAdjacentHTML('beforeend', ui.img(old.color, old.type));
+      marks.push({ sq: i, from: code(old), to: code(p) });
     });
     for (const [i, kind] of lit) cells[i].classList.add('tp-lit', 'tp-lit-' + kind);
+    window.pdAnimate?.(marks, i => cells[i], c => { // Single Player's movements (54, 57)
+      const ghost = document.createElement('div');
+      ghost.innerHTML = ui.img(c[0], c[1]);
+      ghost.style.cssText = 'position:absolute;inset:0';
+      ghost.firstElementChild.style.cssText = 'width:100%;height:100%';
+      return ghost;
+    }, 'img');
     last = next;
     await wait(STEP);
   }

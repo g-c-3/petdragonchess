@@ -82,14 +82,16 @@
     else el.textContent = PIECES[code[0] + code[1].toUpperCase()];
     return el;
   }
-  function animate(marks) {
+  // Two Players passes its own board and pieces, so both modes move alike.
+  window.pdAnimate = animate;
+  function animate(marks, sqOf = squareEl, piece = makePiece, pick = '.piece') {
     const done = new Set();
     for (const m of marks) {
-      const sq = squareEl(m.sq);
+      const sq = sqOf(m.sq);
       if (!sq || done.has(m.sq)) continue;
       const kind = kindOf(m);
       if (kind === 'del') {
-        const ghost = makePiece(m.from);
+        const ghost = piece(m.from);
         ghost.style.zIndex = 4;
         sq.appendChild(ghost);
         const out = ghost.animate([
@@ -101,7 +103,7 @@
         ], { duration: T, easing: 'ease-in', fill: 'forwards' });
         out.onfinish = () => ghost.remove();
       } else if (kind === 'add') {
-        sq.querySelector('.piece')?.animate([
+        sq.querySelector(pick)?.animate([
           { transform: 'translateY(-90%) scale(2)', opacity: 0, offset: 0 },
           { transform: 'translateY(0) scale(1)', opacity: 1, offset: .55, easing: 'ease-in' },
           { transform: 'translateY(0) scale(1.15)', offset: .7 },
@@ -109,9 +111,9 @@
         ], { duration: T });
       } else {
         const mate = marks.find(o => o !== m && o.from === m.to && o.to === m.from);
-        const mine = sq.querySelector('.piece');
-        if (mate && squareEl(mate.sq) && mine) {
-          const other = squareEl(mate.sq), theirs = other.querySelector('.piece');
+        const mine = sq.querySelector(pick);
+        if (mate && sqOf(mate.sq) && mine) {
+          const other = sqOf(mate.sq), theirs = other.querySelector(pick);
           const a = sq.getBoundingClientRect(), b = other.getBoundingClientRect();
           const glide = (el, dx, dy) => {
             el.style.zIndex = 6;
