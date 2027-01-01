@@ -254,9 +254,8 @@
           label.textContent = name;
           modal.classList.remove('ch-picking');
         };
-        // Chaos and Champion ask for one or two players first (DECISIONS.md 101); loaded when first needed.
-        if (key !== 'ch') import('./two-player.js').then(() => window.pdTwo.choose(single, { key, name, sub, glyph }), single);
-        else single();
+        // Every round asks for one or two players first (DECISIONS.md 101); loaded when first needed.
+        import('./two-player.js').then(() => window.pdTwo.choose(single, { key, name, sub, glyph }), single);
       };
       pick.append(card);
     }
@@ -274,7 +273,7 @@
       if (overlay.classList.contains('pd-home') !== home) overlay.classList.toggle('pd-home', home);
       for (const [key, badge] of badges) {
         let two = false;
-        try { two = key !== 'ch' && !!localStorage.getItem('pd_two_' + key); } catch (error) { /* storage unavailable */ }
+        try { two = !!localStorage.getItem('pd_two_' + key); } catch (error) { /* storage unavailable */ }
         badge.hidden = !(two || (window.pdSavedGame && window.pdSavedGame(key)));
       }
     };

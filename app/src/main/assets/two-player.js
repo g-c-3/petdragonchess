@@ -3,8 +3,9 @@
 import { Chess } from './lib/chess.js';
 import { ChaosGame, chaosOpening } from './two-chaos.js';
 import { columns } from './chaos-intro.js';
+import { TwoChallenger, mutate } from './two-challenger.js';
 
-const SAVES = { cm: 'pd_two_cm', pd: 'pd_two_pd' }, SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
+const SAVES = { cm: 'pd_two_cm', pd: 'pd_two_pd', ch: 'pd_two_ch' }, SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
 const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inlaid-bar', 'Inlaid bar'],
   ['twisted-rope', 'Twisted rope'], ['ribbon-cross', 'Ribbon cross']];
 const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
@@ -113,14 +114,14 @@ const live = () => !!read(saveKey());
 function save() {
   if (!game) return;
   write(saveKey(), game.over ? null : JSON.stringify({ v: 1, fen: round.key === 'pd' ? game.chess.fen : undefined,
-    moves: game.chess.history(), clocks: game.clocks, minutes: game.minutes }));
+    moves: game.chess.history(), ch: game.chess.data?.(), clocks: game.clocks, minutes: game.minutes }));
 }
 function load() {
   try {
     const s = JSON.parse(read(saveKey()));
     const chaos = round.key === 'pd';
-    const chess = chaos ? new ChaosGame(s.fen) : new Chess();
-    for (const m of s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
+    const chess = s.ch ? new TwoChallenger(s.ch) : chaos ? new ChaosGame(s.fen) : new Chess();
+    for (const m of s.ch ? [] : s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
     return { chess, clocks: s.clocks, minutes: s.minutes, over: null };
   } catch { write(saveKey(), null); return null; }
 }
@@ -171,7 +172,7 @@ function clockPage() {
   });
   on(page, '.tp-start', () => {
     write(TIME_KEY, String(minutes));
-    const chess = round.key === 'pd' ? new ChaosGame(chaosOpening()) : new Chess();
+    const chess = round.key === 'pd' ? new ChaosGame(chaosOpening()) : round.key === 'ch' ? new TwoChallenger() : new Chess();
     play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, over: null });
     save();
     if (round.key === 'pd') startIntro();
@@ -188,6 +189,36 @@ function play(next) {
   window._acquireWakeLock?.();
   draw();
   clock(true);
+  if (game.chess.due) mutation();
+}
+
+// Challenger: board locked and clocks still from the check until the mutation has ended.
+async function mutation() {
+  const now = game;
+  const alive = () => screen === 'game' && game === now && !now.over;
+  now.busy = true;
+  selected = null;
+  clock(false);
+  draw();
+  await mutate(now.chess, { alive, root, img, sound: kind => window.pdSound?.(kind), show: board => { now.view = board; draw(); } });
+  now.busy = false;
+  now.view = null;
+  if (!alive()) return;
+  save();
+  if (ended('b')) return;
+  draw();
+  clock(true);
+}
+
+// Ends the game if the position is over; `mover` made the last change.
+function ended(mover) {
+  const { chess } = game;
+  if (chess.isCheckmate()) finish(`${NAME[chess.turn() === 'w' ? 'b' : 'w']} wins`, 'by checkmate');
+  else if (chess.isDraw()) {
+    finish('Draw', chess.isStalemate() ? 'by stalemate' : chess.isThreefoldRepetition() ? 'by threefold repetition'
+      : chess.isInsufficientMaterial() ? 'too few pieces to mate' : 'by the fifty-move rule');
+  } else return false;
+  return true;
 }
 
 const time = s => {
@@ -197,7 +228,7 @@ const time = s => {
 function clock(run) {
   clearInterval(tick);
   tick = 0;
-  if (!run || intro || !game || game.over || !game.minutes || document.hidden) return;
+  if (!run || intro || !game || game.busy || game.over || !game.minutes || document.hidden) return;
   last = performance.now();
   let saved = last;
   tick = setInterval(() => {
@@ -291,7 +322,7 @@ function draw() {
   if (screen !== 'game') return;
   const { chess } = game;
   const history = chess.history({ verbose: true });
-  const board = chess.board().flat();
+  const board = game.view || chess.board().flat();
   const balance = board.reduce((sum, p) => sum + (p ? VALUE[p.type] * (p.color === 'w' ? 1 : -1) : 0), 0);
   for (const side of root.querySelectorAll('.tp-side')) {
     const color = side.dataset.c, mine = chess.turn() === color && !game.over, other = color === 'w' ? 'b' : 'w';
@@ -299,9 +330,9 @@ function draw() {
     const score = color === 'w' ? balance : -balance;
     const { label, off } = corner(color);
     const stacks = [...'pnbrq'].map(type => [type, taken.filter(t => t === type).length]).filter(s => s[1]);
-    side.innerHTML = `<div class="tp-bar ${mine ? 'on' : ''}"><b>${NAME[color]}</b><span>${game.over ? 'Game over' : mine ? (chess.isCheck() ? 'Check! Your turn' : 'Your turn') : 'Waiting'}</span><time>${game.minutes ? time(game.clocks[color]) : '∞'}</time></div>
+    side.innerHTML = `<div class="tp-bar ${mine ? 'on' : ''}"><b>${NAME[color]}</b><span>${game.over ? 'Game over' : game.busy ? 'Mutation check' : mine ? (chess.isCheck() ? 'Check! Your turn' : 'Your turn') : 'Waiting'}</span><time>${game.minutes ? time(game.clocks[color]) : '∞'}</time></div>
       <div class="tp-cap">${stacks.map(([type, n]) => `<span>${img(other, type).repeat(n)}</span>`).join('') || 'Nothing captured yet'}${score > 0 ? `<em>+${score}</em>` : ''}</div>
-      <div class="tp-tools"><button class="tp-end ${label === 'Resign' ? 'res' : ''}" ${off ? 'disabled' : ''}>${label}</button>
+      <div class="tp-tools"><button class="tp-end ${label === 'Resign' ? 'res' : ''}" ${off || game.busy ? 'disabled' : ''}>${label}</button>
       <button class="tp-tool" data-t="palette" aria-label="Board colours">🎨</button><button class="tp-tool" data-t="pieces" aria-label="Piece style">${img('w', 'n')}</button>
       <button class="tp-tool" data-t="colour" aria-label="Piece colour"><i class="tp-dot" style="background:${tint() || '#fffaf0'}"></i></button><button class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
       <button class="tp-tool ${glowOn ? 'on' : ''}" data-t="glow" aria-label="Glow">✨</button><button class="tp-tool" data-t="info" aria-label="Info">ℹ️</button></div>`;
@@ -366,13 +397,13 @@ function bindBoard(grid) {
   const square = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-s]')?.dataset.s;
   grid.onpointerdown = e => {
     const name = square(e);
-    if (!name || game.over || intro) return;
+    if (!name || game.over || intro || game.busy) return;
     if (game.chess.get(name)?.color === game.chess.turn()) { from = name; selected = name; draw(); }
     else if (selected) tryMove(selected, name);
   };
   grid.onpointerup = e => {
     const name = square(e);
-    if (from && name && name !== from) tryMove(from, name);
+    if (from && name && name !== from && !game.busy) tryMove(from, name);
     from = null;
   };
 }
@@ -394,11 +425,8 @@ function apply(request) {
   clearAsk();
   save();
   window.playSound?.(chess.isCheck() ? 'check' : move.captured ? 'capture' : 'move');
-  if (chess.isCheckmate()) return finish(`${NAME[move.color]} wins`, 'by checkmate');
-  if (chess.isDraw()) {
-    return finish('Draw', chess.isStalemate() ? 'by stalemate' : chess.isThreefoldRepetition() ? 'by threefold repetition'
-      : chess.isInsufficientMaterial() ? 'too few pieces to mate' : 'by the fifty-move rule');
-  }
+  if (ended(move.color)) return;
+  if (chess.due) return mutation();
   draw();
   clock(true);
 }

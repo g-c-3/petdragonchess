@@ -40,6 +40,7 @@
     warn: [[880, 880, 0, .12], [880, 880, .2, .12]], del: [[520, 110, 0, .5]], add: [[330, 990, 0, .45]],
     swap: [[440, 660, 0, .2], [660, 440, .22, .2]],
   };
+  window.pdSound = sound; // Two Players plays the same tunes
   function sound(kind) {
     if (!soundOn) return;
     try {
