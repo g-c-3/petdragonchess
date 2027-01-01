@@ -2,7 +2,7 @@
 // Standard chess by chess.js, no engine. Colours, sound and glow are the page's own shared settings.
 import { Chess } from './lib/chess.js';
 
-const SAVE = 'pd_two_cm', SETS_KEY = 'pd_two_set', TIME_KEY = 'pd_two_minutes';
+const SAVE = 'pd_two_cm', SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
 const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inlaid-bar', 'Inlaid bar'],
   ['twisted-rope', 'Twisted rope'], ['ribbon-cross', 'Ribbon cross']];
 const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
@@ -12,8 +12,8 @@ const NAME = { w: 'White', b: 'Black' };
 const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not kept */ } };
 let set = SETS.some(s => s[0] === read(SETS_KEY)) ? read(SETS_KEY) : 'inlaid-bar';
-// The page's piece colour recolours the light parts of the drawings; black stays black. Classic keeps the drawn ivory.
-// The page's Customise sliders do not apply here.
+// The chosen piece colour recolours the light parts of the drawings; black stays black. Classic keeps the drawn ivory.
+// Two Players keeps its own choice (Classic at install); the page's colour and sliders do not apply here.
 const art = {};
 const luminance = (rgb) => rgb.map(v => (v /= 255, v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 // A dark colour is mixed with white until White stays clearly apart from Black.
@@ -24,9 +24,9 @@ function lighten(hex) {
   return '#' + out.map(v => v.toString(16).padStart(2, '0')).join('');
 }
 const shade = (hex) => (hex && hex.toUpperCase() !== '#E8E8E8' ? lighten(hex) : '');
-const tint = () => shade(PIECE_STYLES[activePieceStyle].color);
+let hue = PIECE_STYLES[read(COLOUR_KEY)] ? Number(read(COLOUR_KEY)) : 0;
+const tint = () => shade(PIECE_STYLES[hue].color);
 const recolour = (text, to) => 'data:image/svg+xml,' + encodeURIComponent(to ? text.replaceAll('#fffaf0', to) : text);
-let drawn = '';
 function src(color, type, from = set) {
   const file = `two-player/${from}/${color}${type.toUpperCase()}.svg`, to = tint();
   if (!to) return file;
@@ -36,7 +36,6 @@ function src(color, type, from = set) {
   }
   return art[file] ? recolour(art[file], to) : file;
 }
-new MutationObserver(() => { if (tint() !== drawn) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 const img = (color, type) => `<img src="${src(color, type)}" alt="" draggable="false">`;
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -270,14 +269,13 @@ async function colours(color) {
   if (!art[file]) art[file] = await fetch(file).then(r => (r.ok ? r.text() : '')).catch(() => '');
   if (screen !== 'game') return;
   openSheet($(`<div class="tp-veil"><div class="tp-sheet hues ${color === 'b' ? 'turned' : ''}"><h2>Piece colour</h2>${PIECE_STYLES.map((style, i) =>
-    `<button class="${i === activePieceStyle ? 'sel' : ''}" data-hue="${i}"><img src="${art[file] ? recolour(art[file], shade(style.color)) : file}" alt=""><span>${style.name}</span></button>`).join('')}</div></div>`));
-  on(sheet, '[data-hue]', (e, button) => { applyPieceStyle(Number(button.dataset.hue)); closeSheet(); draw(); });
+    `<button class="${i === hue ? 'sel' : ''}" data-hue="${i}"><img src="${art[file] ? recolour(art[file], shade(style.color)) : file}" alt=""><span>${style.name}</span></button>`).join('')}</div></div>`));
+  on(sheet, '[data-hue]', (e, button) => { hue = Number(button.dataset.hue); write(COLOUR_KEY, String(hue)); closeSheet(); draw(); });
   sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
 }
 
 function draw() {
   if (screen !== 'game') return;
-  drawn = tint();
   const { chess } = game;
   const history = chess.history({ verbose: true });
   const board = chess.board().flat();
