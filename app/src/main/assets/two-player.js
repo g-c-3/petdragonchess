@@ -12,7 +12,20 @@ const NAME = { w: 'White', b: 'Black' };
 const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not kept */ } };
 let set = SETS.some(s => s[0] === read(SETS_KEY)) ? read(SETS_KEY) : 'inlaid-bar';
-const src = (color, type, from = set) => `two-player/${from}/${color}${type.toUpperCase()}.svg`;
+// The page's piece colour recolours the light parts of the drawings; black stays black. The default keeps the drawn ivory.
+const art = {};
+const tint = () => { const c = document.documentElement.style.getPropertyValue('--piece-color').trim(); return /^#[0-9a-f]{6}$/i.test(c) && c.toUpperCase() !== '#E8E8E8' ? c : ''; };
+let drawn = '';
+function src(color, type, from = set) {
+  const file = `two-player/${from}/${color}${type.toUpperCase()}.svg`, to = tint();
+  if (!to) return file;
+  if (art[file] === undefined) {
+    art[file] = '';
+    fetch(file).then(r => (r.ok ? r.text() : '')).then(text => { art[file] = text; if (text) draw(); }).catch(() => {});
+  }
+  return art[file] ? 'data:image/svg+xml,' + encodeURIComponent(art[file].replaceAll('#fffaf0', to)) : file;
+}
+new MutationObserver(() => { if (tint() !== drawn) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 const img = (color, type) => `<img src="${src(color, type)}" alt="" draggable="false">`;
 
 document.head.insertAdjacentHTML('beforeend', `<style>
@@ -25,6 +38,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #tp .tp-card{position:relative;border-radius:56px 22px;min-height:142px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #7a6030;background:linear-gradient(#2c2112,#17120f);color:#e9dcc0}
 #tp .tp-card.one{min-height:214px;border:2px solid #f3cf8a;background:linear-gradient(#7d5c22,#261a3a 92%);box-shadow:0 0 34px rgba(245,166,35,.38);color:#fbf1da}
 .tp-card b{font:400 28px 'Playfair Display',serif}.tp-card span{font-size:14px}.tp-card img{width:52px;height:52px}
+.tp-sym{font-style:normal;font-size:52px;line-height:1;color:#f3cd8a;text-align:center}
 .tp-live{position:absolute;right:26px;top:14px;font-style:normal;font-size:11px;letter-spacing:.08em;color:#fff;background:#e94560;border-radius:10px;padding:3px 9px}
 .tp-times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #tp .tp-times button{height:46px;border-radius:12px;border:1px solid #5c4a28;background:#1b1622}#tp .tp-times .sel{border-color:#f5a623;background:#4a3714}
@@ -41,7 +55,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #tp .tp-end.res{border-color:#e94560;color:#ff7189;background:#2e1b35}#tp .tp-end:disabled{opacity:.3}
 #tp .tp-tool{width:32px;height:32px;border-radius:16px;border:1px solid #2a3355;background:#16213e;display:grid;place-items:center;padding:0;font-size:15px}
 #tp .tp-tool.on{border-color:#f5a623}.tp-tool img:not(.emoji){width:26px;height:26px}
-.tp-ask{position:absolute;left:0;right:0;bottom:0;height:52px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px;background:#2b0b17;border-top:1.5px solid #ff4d6d;box-shadow:0 -2px 16px rgba(255,61,99,.45),inset 0 10px 22px -12px rgba(255,61,99,.55)}
+.tp-ask{position:absolute;left:0;right:0;bottom:0;height:48px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px;background:#2b0b17;border-top:1.5px solid #ff4d6d;box-shadow:0 -1px 6px rgba(255,61,99,.45),inset 0 10px 22px -12px rgba(255,61,99,.55)}
 .tp-ask b{font-weight:500;color:#ffd9df;text-shadow:0 0 8px rgba(255,61,99,.8)}
 #tp .tp-ask .yes{width:118px;height:36px;border-radius:18px;background:#ff3d63;color:#fff;box-shadow:0 0 14px rgba(255,61,99,.7)}
 #tp .tp-ask .no{justify-self:end;height:36px;padding:0 10px;color:#e9c3ca}
@@ -112,7 +126,7 @@ function choose(openSingle) {
   single = openSingle;
   show('choose');
   const badge = yes => (yes ? '<i class="tp-live">● LIVE</i>' : '');
-  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><h1>Champion Round</h1><small>Classic chess, no surprises</small>
+  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><i class="tp-sym">\u265B\uFE0E</i><h1>Champion Round</h1><small>Classic chess, no surprises</small>
     <div class="tp-mid"><button class="tp-card one">${badge(window.pdSavedGame?.('cm'))}${img('w', 'n')}<b>Single Player</b><span>Play against the engine</span></button>
     <button class="tp-card">${badge(live())}<div>${img('w', 'k')}${img('b', 'k')}</div><b>Two Players</b><span>Face each other on one device</span></button></div></div>`);
   root.append(page);
@@ -239,6 +253,7 @@ function pieces(color) {
 
 function draw() {
   if (screen !== 'game') return;
+  drawn = tint();
   const { chess } = game;
   const history = chess.history({ verbose: true });
   const board = chess.board().flat();
