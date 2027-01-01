@@ -12,9 +12,20 @@ const NAME = { w: 'White', b: 'Black' };
 const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not kept */ } };
 let set = SETS.some(s => s[0] === read(SETS_KEY)) ? read(SETS_KEY) : 'inlaid-bar';
-// The page's piece colour recolours the light parts of the drawings; black stays black. The default keeps the drawn ivory.
+// The page's piece colour recolours the light parts of the drawings; black stays black. Classic keeps the drawn ivory.
+// The page's Customise sliders do not apply here.
 const art = {};
-const tint = () => { const c = document.documentElement.style.getPropertyValue('--piece-color').trim(); return /^#[0-9a-f]{6}$/i.test(c) && c.toUpperCase() !== '#E8E8E8' ? c : ''; };
+const luminance = (rgb) => rgb.map(v => (v /= 255, v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+// A dark colour is mixed with white until White stays clearly apart from Black.
+function lighten(hex) {
+  const base = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  let out = base;
+  for (let t = 0.05; luminance(out) < 0.4; t += 0.05) out = base.map(v => Math.round(v + (255 - v) * t));
+  return '#' + out.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const shade = (hex) => (hex && hex.toUpperCase() !== '#E8E8E8' ? lighten(hex) : '');
+const tint = () => shade(PIECE_STYLES[activePieceStyle].color);
+const recolour = (text, to) => 'data:image/svg+xml,' + encodeURIComponent(to ? text.replaceAll('#fffaf0', to) : text);
 let drawn = '';
 function src(color, type, from = set) {
   const file = `two-player/${from}/${color}${type.toUpperCase()}.svg`, to = tint();
@@ -23,7 +34,7 @@ function src(color, type, from = set) {
     art[file] = '';
     fetch(file).then(r => (r.ok ? r.text() : '')).then(text => { art[file] = text; if (text) draw(); }).catch(() => {});
   }
-  return art[file] ? 'data:image/svg+xml,' + encodeURIComponent(art[file].replaceAll('#fffaf0', to)) : file;
+  return art[file] ? recolour(art[file], to) : file;
 }
 new MutationObserver(() => { if (tint() !== drawn) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 const img = (color, type) => `<img src="${src(color, type)}" alt="" draggable="false">`;
@@ -62,11 +73,11 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .tp-ask i{position:absolute;left:0;top:-1.5px;height:2px;width:100%;background:#ffc2cd;transform-origin:left;animation:tp-drain 3s linear forwards}
 @keyframes tp-drain{to{transform:scaleX(0)}}
 #tp .tp-board{order:0;margin:0;padding:0;display:grid;flex:none;align-self:center;width:min(100vw,100vh - 260px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
-#tp .tp-board .sq{position:relative;width:auto;height:auto;min-width:0;min-height:0;font-size:0;border:0;margin:0}.tp-board .sq::before{content:'';position:absolute;inset:0;background:inherit;filter:brightness(var(--board-brightness,1)) hue-rotate(var(--board-hue,0deg))}
-.tp-board img{position:absolute;inset:0;width:100%;height:100%;filter:brightness(var(--piece-brightness,1)) hue-rotate(var(--piece-hue,0deg))}
+#tp .tp-board .sq{position:relative;width:auto;height:auto;min-width:0;min-height:0;font-size:0;border:0;margin:0}.tp-board .sq::before{content:'';position:absolute;inset:0;background:inherit}
+.tp-board img{position:absolute;inset:0;width:100%;height:100%}
 .tp-board .last::after,.tp-board .sel::after,.tp-board .chk::after{content:'';position:absolute;inset:0;background:rgba(245,200,35,.42)}
 .tp-board .sel::after{background:rgba(246,246,105,.7)}.tp-board .chk::after{background:var(--sq-check);opacity:.8}
-.tp-board .dot::before{filter:brightness(.82)}.tp-board u{position:absolute;inset:36%;border-radius:50%;background:rgba(0,0,0,.28);z-index:1}.tp-board img+u{inset:0;background:none;border:3px solid rgba(0,0,0,.3)}
+#tp .tp-board .sq::before{filter:none}#tp .tp-board .dot::before{filter:brightness(.82)}.tp-board u{position:absolute;inset:36%;border-radius:50%;background:rgba(0,0,0,.28);z-index:1}.tp-board img+u{inset:0;background:none;border:3px solid rgba(0,0,0,.3)}
 .tp-board img{z-index:1}.tp-board .sq::after{z-index:0}
 .tp-veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,4,14,.72);z-index:5}
 .tp-veil.turned{transform:rotate(180deg)}
@@ -75,6 +86,9 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #tp .tp-sheet button{border-radius:10px;border:1px solid #3a4470;min-height:44px;padding:0 14px;margin:3px}
 #tp .tp-sheet .opt{display:flex;align-items:center;justify-content:space-between;width:100%;margin:6px 0 0}#tp .tp-sheet .sel{border:2px solid #f5a623}
 .tp-sheet .opt img,.tp-sheet .pro img{width:40px;height:40px;vertical-align:middle}.tp-sheet .opt i img{background:#b58863}
+.tp-dot{width:18px;height:18px;border-radius:50%;border:2px solid #e9a82a}
+#tp .tp-sheet.hues{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tp-sheet.hues h2{grid-column:1/-1;margin:0}
+#tp .tp-sheet.hues button{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0;padding:6px 2px;font-size:12px}.tp-sheet.hues img{width:40px;height:40px;background:#b58863;border-radius:6px}
 .picker-overlay.tp-turned{transform:rotate(180deg)}
 </style>`);
 
@@ -240,14 +254,24 @@ function askFor(color) {
 
 // The page's own pickers, shared by both sides; turned round when the top side opens one.
 function picker(name, color) {
-  const id = { palette: 'palette', sound: 'sound', glow: 'glow', info: 'info', custom: 'cdash' }[name];
-  ({ palette: window.openPalettePicker, sound: window.openSoundPicker, glow: window.openGlowPicker, info: window.openInfoPicker, custom: window._cdashOpen })[name]?.();
+  const id = { palette: 'palette', sound: 'sound', glow: 'glow', info: 'info' }[name];
+  ({ palette: window.openPalettePicker, sound: window.openSoundPicker, glow: window.openGlowPicker, info: window.openInfoPicker })[name]?.();
   document.getElementById(`${id}-overlay`)?.classList.toggle('tp-turned', color === 'b');
 }
 function pieces(color) {
   openSheet($(`<div class="tp-veil"><div class="tp-sheet ${color === 'b' ? 'turned' : ''}"><h2>Piece style</h2>${SETS.map(([key, label]) =>
     `<button class="opt ${key === set ? 'sel' : ''}" data-set="${key}"><span>${label}</span><i><img src="${src('w', 'k', key)}" alt=""><img src="${src('b', 'n', key)}" alt=""></i></button>`).join('')}</div></div>`));
   on(sheet, '[data-set]', (e, button) => { set = button.dataset.set; write(SETS_KEY, set); closeSheet(); draw(); });
+  sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+}
+
+async function colours(color) {
+  const file = `two-player/${set}/wN.svg`;
+  if (!art[file]) art[file] = await fetch(file).then(r => (r.ok ? r.text() : '')).catch(() => '');
+  if (screen !== 'game') return;
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet hues ${color === 'b' ? 'turned' : ''}"><h2>Piece colour</h2>${PIECE_STYLES.map((style, i) =>
+    `<button class="${i === activePieceStyle ? 'sel' : ''}" data-hue="${i}"><img src="${art[file] ? recolour(art[file], shade(style.color)) : file}" alt=""><span>${style.name}</span></button>`).join('')}</div></div>`));
+  on(sheet, '[data-hue]', (e, button) => { applyPieceStyle(Number(button.dataset.hue)); closeSheet(); draw(); });
   sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
 }
 
@@ -268,10 +292,10 @@ function draw() {
       <div class="tp-cap">${stacks.map(([type, n]) => `<span>${img(other, type).repeat(n)}</span>`).join('') || 'Nothing captured yet'}${score > 0 ? `<em>+${score}</em>` : ''}</div>
       <div class="tp-tools"><button class="tp-end ${label === 'Resign' ? 'res' : ''}" ${off ? 'disabled' : ''}>${label}</button>
       <button class="tp-tool" data-t="palette" aria-label="Board colours">🎨</button><button class="tp-tool" data-t="pieces" aria-label="Piece style">${img('w', 'n')}</button>
-      <button class="tp-tool" data-t="custom" aria-label="Customise">🧩</button><button class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
+      <button class="tp-tool" data-t="colour" aria-label="Piece colour"><i class="tp-dot" style="background:${tint() || '#fffaf0'}"></i></button><button class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
       <button class="tp-tool ${glowOn ? 'on' : ''}" data-t="glow" aria-label="Glow">✨</button><button class="tp-tool" data-t="info" aria-label="Info">ℹ️</button></div>`;
     on(side, '.tp-end', () => askFor(color));
-    on(side, '[data-t]', (e, button) => (button.dataset.t === 'pieces' ? pieces(color) : picker(button.dataset.t, color)));
+    on(side, '[data-t]', (e, button) => (button.dataset.t === 'pieces' ? pieces(color) : button.dataset.t === 'colour' ? colours(color) : picker(button.dataset.t, color)));
   }
   ask = null;
   clearTimeout(askTimer);
@@ -342,7 +366,7 @@ function mirrorGlow() {
 const wrap = document.querySelector('.board-wrap');
 if (wrap) new MutationObserver(mirrorGlow).observe(wrap, { attributes: true, attributeFilter: ['class'] });
 // Sound and glow show on both sides' buttons: redraw when a shared picker closes.
-for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'cdash-overlay', 'info-overlay']) {
+for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'info-overlay']) {
   const node = document.getElementById(id);
   if (node) new MutationObserver(() => { if (!node.classList.contains('show')) draw(); })
     .observe(node, { attributes: true, attributeFilter: ['class'] });
