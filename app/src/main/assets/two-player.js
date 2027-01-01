@@ -1,0 +1,350 @@
+// Two Players (DECISIONS.md 101): the choice page and the Champion game for two people facing each other.
+// Standard chess by chess.js, no engine. Colours, sound and glow are the page's own shared settings.
+import { Chess } from './lib/chess.js';
+
+const SAVE = 'pd_two_cm', SETS_KEY = 'pd_two_set', TIME_KEY = 'pd_two_minutes';
+const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inlaid-bar', 'Inlaid bar'],
+  ['twisted-rope', 'Twisted rope'], ['ribbon-cross', 'Ribbon cross']];
+const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
+const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const NAME = { w: 'White', b: 'Black' };
+
+const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not kept */ } };
+let set = SETS.some(s => s[0] === read(SETS_KEY)) ? read(SETS_KEY) : 'inlaid-bar';
+const src = (color, type, from = set) => `two-player/${from}/${color}${type.toUpperCase()}.svg`;
+const img = (color, type) => `<img src="${src(color, type)}" alt="" draggable="false">`;
+
+document.head.insertAdjacentHTML('beforeend', `<style>
+#tp{position:fixed;inset:0;z-index:650;background:#1a1a2e;color:#e8e8e8;font-family:'DM Sans',sans-serif;display:flex;flex-direction:column;gap:6px;user-select:none;-webkit-user-select:none}
+#tp[hidden]{display:none}#tp button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.tp-menu{flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:16px 24px 20px;background:radial-gradient(120% 55% at 50% 8%,#3c2c14,#0d0818 55%,#000)}
+#tp .tp-back{align-self:flex-start;width:40px;height:40px;border-radius:20px;border:1px solid #6d5120;color:#f3cf8a;font-size:24px;flex:none}
+.tp-menu h1{font:400 32px 'Playfair Display',serif;color:#f6e7c8;margin-top:18px;text-align:center}.tp-menu>small{font-size:14px;color:#d6c9ac}
+.tp-mid{flex:1;width:100%;max-width:420px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+#tp .tp-card{position:relative;border-radius:56px 22px;min-height:142px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #7a6030;background:linear-gradient(#2c2112,#17120f);color:#e9dcc0}
+#tp .tp-card.one{min-height:214px;border:2px solid #f3cf8a;background:linear-gradient(#7d5c22,#261a3a 92%);box-shadow:0 0 34px rgba(245,166,35,.38);color:#fbf1da}
+.tp-card b{font:400 28px 'Playfair Display',serif}.tp-card span{font-size:14px}.tp-card img{width:52px;height:52px}
+.tp-live{position:absolute;right:26px;top:14px;font-style:normal;font-size:11px;letter-spacing:.08em;color:#fff;background:#e94560;border-radius:10px;padding:3px 9px}
+.tp-times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#tp .tp-times button{height:46px;border-radius:12px;border:1px solid #5c4a28;background:#1b1622}#tp .tp-times .sel{border-color:#f5a623;background:#4a3714}
+#tp .tp-start{height:54px;border-radius:27px;background:#e94560;color:#fff;font-size:17px}
+.tp-side{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:0 8px 8px}
+.tp-side.top{transform:rotate(180deg)}
+.tp-bar{height:46px;flex:none;border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#16213e;border:1px solid #2a3355;color:#8a90a8}
+.tp-bar.on{background:#f5a623;border-color:#f5a623;color:#1a1a2e}.tp-bar b{font-weight:500;font-size:17px}.tp-bar span{flex:1;font-size:13px}.tp-bar time{font:500 24px 'DM Mono',monospace}
+.tp-cap{height:30px;flex:none;border-radius:8px;background:#e9e2d4;color:#1a1a2e;display:flex;align-items:center;padding:0 6px;overflow:hidden;font-size:12px}
+.tp-cap span{display:flex;flex:none;padding-left:var(--o,15px);margin-right:4px}.tp-cap img{width:28px;height:28px;margin-left:calc(-1 * var(--o,15px));flex:none}
+.tp-cap em{margin-left:auto;font:500 13px 'DM Mono',monospace}
+.tp-tools{display:flex;align-items:center;justify-content:flex-end;gap:4px;height:36px;flex:none}
+#tp .tp-end{height:36px;width:78px;margin-right:auto;border-radius:7px;border:1px solid #4a5175;background:#232b4a;font-size:12px;text-transform:uppercase}
+#tp .tp-end.res{border-color:#e94560;color:#ff7189;background:#2e1b35}#tp .tp-end:disabled{opacity:.3}
+#tp .tp-tool{width:32px;height:32px;border-radius:16px;border:1px solid #2a3355;background:#16213e;display:grid;place-items:center;padding:0;font-size:15px}
+#tp .tp-tool.on{border-color:#f5a623}.tp-tool img:not(.emoji){width:26px;height:26px}
+.tp-ask{position:absolute;left:0;right:0;bottom:0;height:52px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px;background:#2b0b17;border-top:1.5px solid #ff4d6d;box-shadow:0 -2px 16px rgba(255,61,99,.45),inset 0 10px 22px -12px rgba(255,61,99,.55)}
+.tp-ask b{font-weight:500;color:#ffd9df;text-shadow:0 0 8px rgba(255,61,99,.8)}
+#tp .tp-ask .yes{width:118px;height:36px;border-radius:18px;background:#ff3d63;color:#fff;box-shadow:0 0 14px rgba(255,61,99,.7)}
+#tp .tp-ask .no{justify-self:end;height:36px;padding:0 10px;color:#e9c3ca}
+.tp-ask i{position:absolute;left:0;top:-1.5px;height:2px;width:100%;background:#ffc2cd;transform-origin:left;animation:tp-drain 3s linear forwards}
+@keyframes tp-drain{to{transform:scaleX(0)}}
+#tp .tp-board{order:0;margin:0;padding:0;display:grid;flex:none;align-self:center;width:min(100vw,100vh - 260px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
+#tp .tp-board .sq{position:relative;width:auto;height:auto;min-width:0;min-height:0;font-size:0;border:0;margin:0}.tp-board .sq::before{content:'';position:absolute;inset:0;background:inherit;filter:brightness(var(--board-brightness,1)) hue-rotate(var(--board-hue,0deg))}
+.tp-board img{position:absolute;inset:0;width:100%;height:100%;filter:brightness(var(--piece-brightness,1)) hue-rotate(var(--piece-hue,0deg))}
+.tp-board .last::after,.tp-board .sel::after,.tp-board .chk::after{content:'';position:absolute;inset:0;background:rgba(245,200,35,.42)}
+.tp-board .sel::after{background:rgba(246,246,105,.7)}.tp-board .chk::after{background:var(--sq-check);opacity:.8}
+.tp-board .dot::before{filter:brightness(.82)}.tp-board u{position:absolute;inset:36%;border-radius:50%;background:rgba(0,0,0,.28);z-index:1}.tp-board img+u{inset:0;background:none;border:3px solid rgba(0,0,0,.3)}
+.tp-board img{z-index:1}.tp-board .sq::after{z-index:0}
+.tp-veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,4,14,.72);z-index:5}
+.tp-veil.turned{transform:rotate(180deg)}
+.tp-sheet{width:min(92vw,340px);background:#16213e;border:1px solid #3a4470;border-radius:18px;padding:14px;text-align:center}
+.tp-sheet h2{font:400 22px 'Playfair Display',serif;color:#f6e7c8;margin-bottom:8px}.tp-sheet.turned{transform:rotate(180deg)}
+#tp .tp-sheet button{border-radius:10px;border:1px solid #3a4470;min-height:44px;padding:0 14px;margin:3px}
+#tp .tp-sheet .opt{display:flex;align-items:center;justify-content:space-between;width:100%;margin:6px 0 0}#tp .tp-sheet .sel{border:2px solid #f5a623}
+.tp-sheet .opt img,.tp-sheet .pro img{width:40px;height:40px;vertical-align:middle}.tp-sheet .opt i img{background:#b58863}
+.picker-overlay.tp-turned{transform:rotate(180deg)}
+</style>`);
+
+const root = document.createElement('div');
+root.id = 'tp';
+root.hidden = true;
+document.body.append(root);
+
+let game = null;       // { chess, clocks: {w,b}, minutes, over: {title, why} | null }
+let screen = null;     // 'choose' | 'time' | 'game'
+let selected = null, ask = null, askTimer = 0, sheet = null, tick = 0, last = 0, single = null;
+
+const $ = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+const on = (node, query, fn) => node.querySelectorAll(query).forEach(n => { n.onclick = e => fn(e, n); });
+const live = () => !!read(SAVE);
+
+function save() {
+  if (!game) return;
+  write(SAVE, game.over ? null : JSON.stringify({ v: 1, moves: game.chess.history(), clocks: game.clocks, minutes: game.minutes }));
+}
+function load() {
+  try {
+    const s = JSON.parse(read(SAVE));
+    const chess = new Chess();
+    for (const san of s.moves) chess.move(san);
+    return { chess, clocks: s.clocks, minutes: s.minutes, over: null };
+  } catch { write(SAVE, null); return null; }
+}
+
+function show(name) {
+  screen = name;
+  root.hidden = false;
+  root.textContent = '';
+}
+function close() {
+  clock(false);
+  clearAsk();
+  save();
+  if (screen === 'game') window._releaseWakeLock?.();
+  screen = null;
+  sheet = null;
+  document.querySelectorAll('.tp-turned').forEach(n => n.classList.remove('tp-turned'));
+  root.hidden = true;
+  window.pdRefreshLive?.();
+}
+
+// ---------- choice and clock pages ----------
+function choose(openSingle) {
+  single = openSingle;
+  show('choose');
+  const badge = yes => (yes ? '<i class="tp-live">● LIVE</i>' : '');
+  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><h1>Champion Round</h1><small>Classic chess, no surprises</small>
+    <div class="tp-mid"><button class="tp-card one">${badge(window.pdSavedGame?.('cm'))}${img('w', 'n')}<b>Single Player</b><span>Play against the engine</span></button>
+    <button class="tp-card">${badge(live())}<div>${img('w', 'k')}${img('b', 'k')}</div><b>Two Players</b><span>Face each other on one device</span></button></div></div>`);
+  root.append(page);
+  on(page, '.tp-back', close);
+  on(page, '.one', () => { close(); single(); });
+  on(page, '.tp-card:not(.one)', () => { const saved = load(); saved ? play(saved) : clockPage(); });
+}
+function clockPage() {
+  show('time');
+  let minutes = TIMES.includes(+read(TIME_KEY)) ? +read(TIME_KEY) : 0;
+  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><h1>Two Players</h1><small>Choose the clock for each side</small>
+    <div class="tp-mid"><div class="tp-times">${TIMES.map(m => `<button data-m="${m}" class="${m === minutes ? 'sel' : ''}">${m ? m + ' min' : '∞'}</button>`).join('')}</div>
+    <button class="tp-start">Start Game</button></div></div>`);
+  root.append(page);
+  on(page, '.tp-back', () => choose(single));
+  on(page, '[data-m]', (e, button) => {
+    minutes = +button.dataset.m;
+    page.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b === button));
+  });
+  on(page, '.tp-start', () => {
+    write(TIME_KEY, String(minutes));
+    play({ chess: new Chess(), clocks: { w: minutes * 60, b: minutes * 60 }, minutes, over: null });
+    save();
+  });
+}
+
+// ---------- game ----------
+function play(next) {
+  game = next;
+  selected = null;
+  show('game');
+  root.innerHTML = '<div class="tp-side top" data-c="b"></div><div class="tp-board"></div><div class="tp-side" data-c="w"></div>';
+  bindBoard(root.querySelector('.tp-board'));
+  window._acquireWakeLock?.();
+  draw();
+  clock(true);
+}
+
+const time = s => {
+  const t = Math.ceil(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, two = n => String(n).padStart(2, '0');
+  return h ? `${h}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`;
+};
+function clock(run) {
+  clearInterval(tick);
+  tick = 0;
+  if (!run || !game || game.over || !game.minutes || document.hidden) return;
+  last = performance.now();
+  let saved = last;
+  tick = setInterval(() => {
+    const now = performance.now(), turn = game.chess.turn();
+    game.clocks[turn] = Math.max(0, game.clocks[turn] - (now - last) / 1000);
+    last = now;
+    const shown = root.querySelector(`.tp-side[data-c="${turn}"] time`);
+    if (shown) shown.textContent = time(game.clocks[turn]);
+    if (!game.clocks[turn]) flag(turn);
+    else if (now - saved > 2000) { saved = now; save(); }
+  }, 100);
+}
+function flag(loser) {
+  const winner = loser === 'w' ? 'b' : 'w';
+  const left = game.chess.board().flat().filter(p => p && p.color === winner && p.type !== 'k').map(p => p.type);
+  const bare = !left.length || (left.length === 1 && 'nb'.includes(left[0]));
+  finish(bare ? 'Draw' : `${NAME[winner]} wins`, bare ? 'Time ran out; too few pieces to mate' : 'on time');
+}
+
+function finish(title, why) {
+  game.over = { title, why };
+  clock(false);
+  clearAsk();
+  selected = null;
+  sheet?.remove();
+  sheet = null;
+  save();
+  window._releaseWakeLock?.();
+  window.playSound?.('gameOver');
+  draw();
+  const half = turned => `<div class="tp-sheet ${turned}"><h2>${title}</h2><div>${why}</div><button class="again">New game</button><button class="look">View board</button></div>`;
+  openSheet($(`<div class="tp-veil">${half('turned')}${half('')}</div>`));
+  on(sheet, '.again', clockPage);
+  on(sheet, '.look', closeSheet);
+}
+
+function openSheet(node) { sheet?.remove(); sheet = node; root.append(node); }
+function closeSheet() { sheet?.remove(); sheet = null; }
+function clearAsk() {
+  clearTimeout(askTimer);
+  ask = null;
+  root.querySelectorAll('.tp-ask').forEach(n => n.remove());
+}
+
+// What the corner button of a side does now.
+function corner(color) {
+  if (game.over) return { label: 'New game', off: false };
+  if (game.chess.history().length < 4) return { label: 'Abort', off: false };
+  return { label: 'Resign', off: game.chess.turn() !== color };
+}
+function askFor(color) {
+  const { label } = corner(color);
+  if (game.over) return clockPage();
+  clearAsk();
+  ask = { color, label };
+  const bar = $(`<div class="tp-ask"><i></i><b>${label}?</b><button class="yes">Confirm</button><button class="no">Cancel</button></div>`);
+  root.querySelector(`.tp-side[data-c="${color}"]`).append(bar);
+  askTimer = setTimeout(clearAsk, 3000);
+  on(bar, '.no', clearAsk);
+  on(bar, '.yes', () => {
+    if (label === 'Abort') finish('Game aborted', 'No result');
+    else finish(`${NAME[color === 'w' ? 'b' : 'w']} wins`, `${NAME[color]} resigned`);
+  });
+}
+
+// The page's own pickers, shared by both sides; turned round when the top side opens one.
+function picker(name, color) {
+  const id = { palette: 'palette', sound: 'sound', glow: 'glow', info: 'info', custom: 'cdash' }[name];
+  ({ palette: window.openPalettePicker, sound: window.openSoundPicker, glow: window.openGlowPicker, info: window.openInfoPicker, custom: window._cdashOpen })[name]?.();
+  document.getElementById(`${id}-overlay`)?.classList.toggle('tp-turned', color === 'b');
+}
+function pieces(color) {
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet ${color === 'b' ? 'turned' : ''}"><h2>Piece style</h2>${SETS.map(([key, label]) =>
+    `<button class="opt ${key === set ? 'sel' : ''}" data-set="${key}"><span>${label}</span><i><img src="${src('w', 'k', key)}" alt=""><img src="${src('b', 'n', key)}" alt=""></i></button>`).join('')}</div></div>`));
+  on(sheet, '[data-set]', (e, button) => { set = button.dataset.set; write(SETS_KEY, set); closeSheet(); draw(); });
+  sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+}
+
+function draw() {
+  if (screen !== 'game') return;
+  const { chess } = game;
+  const history = chess.history({ verbose: true });
+  const board = chess.board().flat();
+  const balance = board.reduce((sum, p) => sum + (p ? VALUE[p.type] * (p.color === 'w' ? 1 : -1) : 0), 0);
+  for (const side of root.querySelectorAll('.tp-side')) {
+    const color = side.dataset.c, mine = chess.turn() === color && !game.over, other = color === 'w' ? 'b' : 'w';
+    const taken = history.filter(m => m.color === color && m.captured).map(m => m.captured);
+    const score = color === 'w' ? balance : -balance;
+    const { label, off } = corner(color);
+    const stacks = [...'pnbrq'].map(type => [type, taken.filter(t => t === type).length]).filter(s => s[1]);
+    side.innerHTML = `<div class="tp-bar ${mine ? 'on' : ''}"><b>${NAME[color]}</b><span>${game.over ? 'Game over' : mine ? (chess.isCheck() ? 'Check! Your turn' : 'Your turn') : 'Waiting'}</span><time>${game.minutes ? time(game.clocks[color]) : '∞'}</time></div>
+      <div class="tp-cap">${stacks.map(([type, n]) => `<span>${img(other, type).repeat(n)}</span>`).join('') || 'Nothing captured yet'}${score > 0 ? `<em>+${score}</em>` : ''}</div>
+      <div class="tp-tools"><button class="tp-end ${label === 'Resign' ? 'res' : ''}" ${off ? 'disabled' : ''}>${label}</button>
+      <button class="tp-tool" data-t="palette" aria-label="Board colours">🎨</button><button class="tp-tool" data-t="pieces" aria-label="Piece style">${img('w', 'n')}</button>
+      <button class="tp-tool" data-t="custom" aria-label="Customise">🧩</button><button class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
+      <button class="tp-tool ${glowOn ? 'on' : ''}" data-t="glow" aria-label="Glow">✨</button><button class="tp-tool" data-t="info" aria-label="Info">ℹ️</button></div>`;
+    on(side, '.tp-end', () => askFor(color));
+    on(side, '[data-t]', (e, button) => (button.dataset.t === 'pieces' ? pieces(color) : picker(button.dataset.t, color)));
+  }
+  ask = null;
+  clearTimeout(askTimer);
+
+  const move = history.at(-1);
+  const targets = selected ? chess.moves({ square: selected, verbose: true }).map(m => m.to) : [];
+  const grid = root.querySelector('.tp-board');
+  grid.innerHTML = board.map((p, i) => {
+    const name = 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
+    const classes = ['sq', (i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'];
+    if (move && (move.from === name || move.to === name)) classes.push('last');
+    if (selected === name) classes.push('sel');
+    if (p && p.type === 'k' && p.color === chess.turn() && chess.isCheck()) classes.push('chk');
+    return `<div class="${classes.join(' ')}" data-s="${name}">${p ? img(p.color, p.type) : ''}${targets.includes(name) ? '<u></u>' : ''}</div>`;
+  }).join('');
+  mirrorGlow();
+}
+
+// Tap a piece then a square, or swipe from one to the other.
+function bindBoard(grid) {
+  let from = null;
+  const square = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-s]')?.dataset.s;
+  grid.onpointerdown = e => {
+    const name = square(e);
+    if (!name || game.over) return;
+    if (game.chess.get(name)?.color === game.chess.turn()) { from = name; selected = name; draw(); }
+    else if (selected) tryMove(selected, name);
+  };
+  grid.onpointerup = e => {
+    const name = square(e);
+    if (from && name && name !== from) tryMove(from, name);
+    from = null;
+  };
+}
+function tryMove(from, to) {
+  const options = game.chess.moves({ square: from, verbose: true }).filter(m => m.to === to);
+  if (!options.length) { selected = null; return draw(); }
+  if (!options[0].promotion) return apply({ from, to });
+  const color = game.chess.turn();
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet pro ${color === 'b' ? 'turned' : ''}"><h2>Promote to</h2>${[...'qrbn'].map(t => `<button data-p="${t}">${img(color, t)}</button>`).join('')}</div></div>`));
+  on(sheet, '[data-p]', (e, button) => { closeSheet(); apply({ from, to, promotion: button.dataset.p }); });
+  sheet.onclick = e => { if (e.target === sheet) { closeSheet(); selected = null; draw(); } };
+}
+function apply(request) {
+  const { chess } = game;
+  clock(false);
+  const move = chess.move(request);
+  selected = null;
+  // A move ends a confirmation: what the button does may have changed.
+  clearAsk();
+  save();
+  window.playSound?.(chess.isCheck() ? 'check' : move.captured ? 'capture' : 'move');
+  if (chess.isCheckmate()) return finish(`${NAME[move.color]} wins`, 'by checkmate');
+  if (chess.isDraw()) {
+    return finish('Draw', chess.isStalemate() ? 'by stalemate' : chess.isThreefoldRepetition() ? 'by threefold repetition'
+      : chess.isInsufficientMaterial() ? 'too few pieces to mate' : 'by the fifty-move rule');
+  }
+  draw();
+  clock(true);
+}
+
+// The glow lights are a class on the page's board; the two-player board wears the same ones.
+function mirrorGlow() {
+  const page = document.querySelector('.board-wrap:not(.tp-board)'), grid = root.querySelector('.tp-board');
+  if (!page || !grid) return;
+  grid.className = ['tp-board', ...[...page.classList].filter(c => c === 'board-wrap' || c.startsWith('glow'))].join(' ');
+}
+const wrap = document.querySelector('.board-wrap');
+if (wrap) new MutationObserver(mirrorGlow).observe(wrap, { attributes: true, attributeFilter: ['class'] });
+// Sound and glow show on both sides' buttons: redraw when a shared picker closes.
+for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'cdash-overlay', 'info-overlay']) {
+  const node = document.getElementById(id);
+  if (node) new MutationObserver(() => { if (!node.classList.contains('show')) draw(); })
+    .observe(node, { attributes: true, attributeFilter: ['class'] });
+}
+document.addEventListener('visibilitychange', () => {
+  if (screen !== 'game') return;
+  if (document.hidden) { clock(false); save(); } else clock(true);
+});
+
+// Back: close what is on top, then step towards the home screen. The game is kept.
+function back() {
+  if (!screen) return false;
+  if (ask || root.querySelector('.tp-ask')) clearAsk();
+  else if (sheet) { closeSheet(); selected = null; draw(); }
+  else if (screen === 'time') choose(single);
+  else close();
+  return true;
+}
+
+window.pdTwo = { choose, back };

@@ -246,12 +246,17 @@
       card.append(badge, piece, el('span', 'pd-name', name), el('small', '', sub));
       card.onclick = () => {
         // An unfinished game of this mode opens instead of a new one (DECISIONS.md 89).
-        if (window.pdOpenGame(key)) return;
-        challenger = value === true;
-        champion = value === 'cm';
-        codeRow.hidden = champion; // Challenger and Chaos take a game code; Champion has nothing random to repeat
-        label.textContent = name;
-        modal.classList.remove('ch-picking');
+        const single = () => {
+          if (window.pdOpenGame(key)) return;
+          challenger = value === true;
+          champion = value === 'cm';
+          codeRow.hidden = champion; // Challenger and Chaos take a game code; Champion has nothing random to repeat
+          label.textContent = name;
+          modal.classList.remove('ch-picking');
+        };
+        // Champion asks for one or two players first (DECISIONS.md 101); loaded when first needed.
+        if (key === 'cm') import('./two-player.js').then(() => window.pdTwo.choose(single), single);
+        else single();
       };
       pick.append(card);
     }
@@ -267,9 +272,14 @@
     const refresh = () => {
       const home = modal.classList.contains('ch-picking');
       if (overlay.classList.contains('pd-home') !== home) overlay.classList.toggle('pd-home', home);
-      for (const [key, badge] of badges) badge.hidden = !(window.pdSavedGame && window.pdSavedGame(key));
+      for (const [key, badge] of badges) {
+        let two = false;
+        try { two = key === 'cm' && !!localStorage.getItem('pd_two_cm'); } catch (error) { /* storage unavailable */ }
+        badge.hidden = !(two || (window.pdSavedGame && window.pdSavedGame(key)));
+      }
     };
     const watch = new MutationObserver(refresh);
+    window.pdRefreshLive = refresh;
     watch.observe(overlay, { attributes: true, attributeFilter: ['class'] });
     watch.observe(modal, { attributes: true, attributeFilter: ['class'] });
     refresh();

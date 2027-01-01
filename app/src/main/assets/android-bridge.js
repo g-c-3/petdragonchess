@@ -113,6 +113,7 @@
     if (history && !history.hidden) { history.hidden = true; return true; }
     if (shown('rigger-overlay')) { byId('rigger-overlay').classList.remove('show'); return true; }
     if (document.querySelector('.picker-overlay.show')) { closePickers(); return true; }
+    if (window.pdTwo && window.pdTwo.back()) return true;
     if (shown('resign-confirm')) { cancelResign(); return true; }
     if (!setup.classList.contains('hidden')) {
       if (!modal.classList.contains('ch-picking')) { // the level screen

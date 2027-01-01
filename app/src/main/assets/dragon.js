@@ -31,6 +31,7 @@
     const crest = () => {
       const veil = document.querySelector('#pd-veil .pd-flame');
       if (veil) return veil;
+      if (document.querySelector('#tp:not([hidden])')) return null; // Two Players covers the home screen
       const data = document.querySelector('#pd-data .pd-crest');
       if (data) return data;
       const info = document.getElementById('pd-info');
