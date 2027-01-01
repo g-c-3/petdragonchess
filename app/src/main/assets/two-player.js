@@ -88,7 +88,8 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .tp-sheet h2{font:400 22px 'Playfair Display',serif;color:#f6e7c8;margin-bottom:8px}.tp-sheet.turned{transform:rotate(180deg)}
 #tp .tp-sheet button{border-radius:10px;border:1px solid #3a4470;min-height:44px;padding:0 14px;margin:3px}
 #tp .tp-sheet .opt{display:flex;align-items:center;justify-content:space-between;width:100%;margin:6px 0 0}#tp .tp-sheet .sel{border:2px solid #f5a623}
-.tp-sheet .opt img,.tp-sheet .pro img{width:40px;height:40px;vertical-align:middle}.tp-sheet .opt i img{background:#b58863}
+#tp .tp-sheet.pro button{padding:0 8px}
+.tp-sheet .opt img,.tp-sheet.pro img{width:40px;height:40px;vertical-align:middle}.tp-sheet .opt i img{background:#b58863}
 .tp-dot{width:18px;height:18px;border-radius:50%;border:2px solid #e9a82a}
 #tp .tp-sheet.hues{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tp-sheet.hues h2{grid-column:1/-1;margin:0}
 #tp .tp-sheet.hues button{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0;padding:6px 2px;font-size:12px}.tp-sheet.hues img{width:40px;height:40px;background:#b58863;border-radius:6px}
@@ -414,7 +415,10 @@ function tryMove(from, to) {
   const color = game.chess.turn();
   openSheet($(`<div class="tp-veil"><div class="tp-sheet pro ${color === 'b' ? 'turned' : ''}"><h2>Promote to</h2>${[...'qrbn'].map(t => `<button data-p="${t}">${img(color, t)}</button>`).join('')}</div></div>`));
   on(sheet, '[data-p]', (e, button) => { closeSheet(); apply({ from, to, promotion: button.dataset.p }); });
-  sheet.onclick = e => { if (e.target === sheet) { closeSheet(); selected = null; draw(); } };
+  // The board acts on the finger landing, so that tap's click arrives on this veil: only a tap begun here closes it.
+  let began = false;
+  sheet.onpointerdown = e => { began = e.target === sheet; };
+  sheet.onclick = e => { if (began && e.target === sheet) { closeSheet(); selected = null; draw(); } };
 }
 function apply(request) {
   const { chess } = game;
