@@ -66,6 +66,14 @@ function change(column, cells) {
   }
 }
 
+// Two Players draws its own board and plays the same column change on it.
+export const columns = { HOLD, STEP, SWAP, change(wrap, nodes, cells, column) {
+  const single = run;
+  run = { board: { parentElement: wrap }, nodes };
+  change(column, cells);
+  run = single;
+} };
+
 export function chaosIntro() {
   if (run) { run.history = null; finish(); }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // device animations off

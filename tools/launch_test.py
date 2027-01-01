@@ -191,12 +191,13 @@ def open_setup(card, name, variant):
     dismissed first and does not count as a tap."""
     attempt = 0
     end = time.time() + PAGE_TIMEOUT
-    while attempt < 3 and time.time() < end:
+    while attempt < 5 and time.time() < end:
         nodes = dump()
         if dismiss_system_dialog(nodes):
             time.sleep(2)
             continue
-        card = find(nodes, name) or card
+        # Chaos Round asks for one or two players first (DECISIONS.md 101).
+        card = find(nodes, "Single Player") or find(nodes, name) or card
         attempt += 1
         tap(card[1])
         time.sleep(5)

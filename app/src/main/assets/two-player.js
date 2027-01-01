@@ -1,8 +1,10 @@
-// Two Players (DECISIONS.md 101): the choice page and the Champion game for two people facing each other.
-// Standard chess by chess.js, no engine. Colours, sound and glow are the page's own shared settings.
+// Two Players (DECISIONS.md 101): the choice page and the Champion and Chaos games for two people facing each other.
+// Champion is standard chess by chess.js, Chaos the page's own rules (two-chaos.js); no engine. Colours, sound and glow are the page's own shared settings.
 import { Chess } from './lib/chess.js';
+import { ChaosGame, chaosOpening } from './two-chaos.js';
+import { columns } from './chaos-intro.js';
 
-const SAVE = 'pd_two_cm', SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
+const SAVES = { cm: 'pd_two_cm', pd: 'pd_two_pd' }, SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
 const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inlaid-bar', 'Inlaid bar'],
   ['twisted-rope', 'Twisted rope'], ['ribbon-cross', 'Ribbon cross']];
 const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
@@ -71,9 +73,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #tp .tp-ask .no{justify-self:end;height:36px;padding:0 10px;color:#e9c3ca}
 .tp-ask i{position:absolute;left:0;top:-1.5px;height:2px;width:100%;background:#ffc2cd;transform-origin:left;animation:tp-drain 3s linear forwards}
 @keyframes tp-drain{to{transform:scaleX(0)}}
-#tp .tp-board{order:0;margin:0;padding:0;display:grid;flex:none;align-self:center;width:min(100vw,100vh - 260px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
+#tp .tp-board{position:relative;order:0;margin:0;padding:0;display:grid;flex:none;align-self:center;width:min(100vw,100vh - 260px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
 #tp .tp-board .sq{position:relative;width:auto;height:auto;min-width:0;min-height:0;font-size:0;border:0;margin:0}.tp-board .sq::before{content:'';position:absolute;inset:0;background:inherit}
 .tp-board img{position:absolute;inset:0;width:100%;height:100%}
+#tp .tp-board .piece,#tp .tp-board .pd-old{position:absolute;inset:0;z-index:1;margin:0}#tp .tp-intro .sq:not(.pd-new)>.piece{visibility:hidden}
 .tp-board .last::after,.tp-board .sel::after,.tp-board .chk::after{content:'';position:absolute;inset:0;background:rgba(245,200,35,.42)}
 .tp-board .sel::after{background:rgba(246,246,105,.7)}.tp-board .chk::after{background:var(--sq-check);opacity:.8}
 #tp .tp-board .sq::before{filter:none}#tp .tp-board .dot::before{filter:brightness(.82)}.tp-board u{position:absolute;inset:36%;border-radius:50%;background:rgba(0,0,0,.28);z-index:1}.tp-board img+u{inset:0;background:none;border:3px solid rgba(0,0,0,.3)}
@@ -98,23 +101,28 @@ document.body.append(root);
 
 let game = null;       // { chess, clocks: {w,b}, minutes, over: {title, why} | null }
 let screen = null;     // 'choose' | 'time' | 'game'
+let round = null;      // the round card that opened the choice page: { key, name, sub, glyph }
+let intro = null;      // the Chaos opening animation on screen: { timers, nodes }
 let selected = null, ask = null, askTimer = 0, sheet = null, tick = 0, last = 0, single = null;
 
 const $ = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const on = (node, query, fn) => node.querySelectorAll(query).forEach(n => { n.onclick = e => fn(e, n); });
-const live = () => !!read(SAVE);
+const saveKey = () => SAVES[round.key];
+const live = () => !!read(saveKey());
 
 function save() {
   if (!game) return;
-  write(SAVE, game.over ? null : JSON.stringify({ v: 1, moves: game.chess.history(), clocks: game.clocks, minutes: game.minutes }));
+  write(saveKey(), game.over ? null : JSON.stringify({ v: 1, fen: round.key === 'pd' ? game.chess.fen : undefined,
+    moves: game.chess.history(), clocks: game.clocks, minutes: game.minutes }));
 }
 function load() {
   try {
-    const s = JSON.parse(read(SAVE));
-    const chess = new Chess();
-    for (const san of s.moves) chess.move(san);
+    const s = JSON.parse(read(saveKey()));
+    const chaos = round.key === 'pd';
+    const chess = chaos ? new ChaosGame(s.fen) : new Chess();
+    for (const m of s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
     return { chess, clocks: s.clocks, minutes: s.minutes, over: null };
-  } catch { write(SAVE, null); return null; }
+  } catch { write(saveKey(), null); return null; }
 }
 
 function show(name) {
@@ -123,6 +131,7 @@ function show(name) {
   root.textContent = '';
 }
 function close() {
+  endIntro();
   clock(false);
   clearAsk();
   save();
@@ -135,12 +144,13 @@ function close() {
 }
 
 // ---------- choice and clock pages ----------
-function choose(openSingle) {
+function choose(openSingle, card = round) {
   single = openSingle;
+  round = card;
   show('choose');
   const badge = yes => (yes ? '<i class="tp-live">● LIVE</i>' : '');
-  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><i class="tp-sym">\u265B\uFE0E</i><h1>Champion Round</h1><small>Classic chess, no surprises</small>
-    <div class="tp-mid"><button class="tp-card one">${badge(window.pdSavedGame?.('cm'))}${img('w', 'n')}<b>Single Player</b><span>Play against the engine</span></button>
+  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><i class="tp-sym">${round.glyph}\uFE0E</i><h1>${round.name}</h1><small>${round.sub}</small>
+    <div class="tp-mid"><button class="tp-card one">${badge(window.pdSavedGame?.(round.key))}${img('w', 'n')}<b>Single Player</b><span>Play against the engine</span></button>
     <button class="tp-card">${badge(live())}<div>${img('w', 'k')}${img('b', 'k')}</div><b>Two Players</b><span>Face each other on one device</span></button></div></div>`);
   root.append(page);
   on(page, '.tp-back', close);
@@ -161,8 +171,10 @@ function clockPage() {
   });
   on(page, '.tp-start', () => {
     write(TIME_KEY, String(minutes));
-    play({ chess: new Chess(), clocks: { w: minutes * 60, b: minutes * 60 }, minutes, over: null });
+    const chess = round.key === 'pd' ? new ChaosGame(chaosOpening()) : new Chess();
+    play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, over: null });
     save();
+    if (round.key === 'pd') startIntro();
   });
 }
 
@@ -185,7 +197,7 @@ const time = s => {
 function clock(run) {
   clearInterval(tick);
   tick = 0;
-  if (!run || !game || game.over || !game.minutes || document.hidden) return;
+  if (!run || intro || !game || game.over || !game.minutes || document.hidden) return;
   last = performance.now();
   let saved = last;
   tick = setInterval(() => {
@@ -207,6 +219,7 @@ function flag(loser) {
 
 function finish(title, why) {
   game.over = { title, why };
+  endIntro();
   clock(false);
   clearAsk();
   selected = null;
@@ -301,7 +314,7 @@ function draw() {
   const move = history.at(-1);
   const targets = selected ? chess.moves({ square: selected, verbose: true }).map(m => m.to) : [];
   const grid = root.querySelector('.tp-board');
-  grid.innerHTML = board.map((p, i) => {
+  if (!intro) grid.innerHTML = board.map((p, i) => {
     const name = 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
     const classes = ['sq', (i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'];
     if (move && (move.from === name || move.to === name)) classes.push('last');
@@ -312,13 +325,48 @@ function draw() {
   mirrorGlow();
 }
 
+// The normal setup changes into the opening one column at a time, as in Single Player (DECISIONS.md 96, 97).
+// No clock runs and no piece moves until it ends.
+function startIntro() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const grid = root.querySelector('.tp-board'), cells = [...grid.children];
+  intro = { timers: [], nodes: [] };
+  clock(false);
+  cells.forEach((cell, i) => {
+    const row = Math.floor(i / 8);
+    if (row > 1 && row < 6) return;
+    const type = row === 1 || row === 6 ? 'p' : 'rnbqkbnr'[i % 8];
+    const now = document.createElement('div'), old = document.createElement('div');
+    now.className = 'piece';
+    now.append(...cell.querySelectorAll('img'));
+    old.className = 'pd-old';
+    old.innerHTML = img(row < 2 ? 'b' : 'w', type);
+    cell.append(now, old);
+    intro.nodes.push(old);
+  });
+  grid.classList.add('tp-intro');
+  for (let column = 0; column < 8; column++) {
+    intro.timers.push(setTimeout(() => columns.change(grid, intro.nodes, cells.filter((_, i) => i % 8 === column), column),
+      columns.HOLD + column * columns.STEP));
+  }
+  intro.timers.push(setTimeout(() => { endIntro(); clock(true); }, columns.HOLD + 7 * columns.STEP + columns.SWAP));
+}
+function endIntro() {
+  if (!intro) return;
+  intro.timers.forEach(clearTimeout);
+  intro.nodes.forEach(n => n.remove());
+  intro = null;
+  root.querySelector('.tp-board')?.classList.remove('tp-intro');
+  draw();
+}
+
 // Tap a piece then a square, or swipe from one to the other.
 function bindBoard(grid) {
   let from = null;
   const square = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-s]')?.dataset.s;
   grid.onpointerdown = e => {
     const name = square(e);
-    if (!name || game.over) return;
+    if (!name || game.over || intro) return;
     if (game.chess.get(name)?.color === game.chess.turn()) { from = name; selected = name; draw(); }
     else if (selected) tryMove(selected, name);
   };
@@ -359,7 +407,7 @@ function apply(request) {
 function mirrorGlow() {
   const page = document.querySelector('.board-wrap:not(.tp-board)'), grid = root.querySelector('.tp-board');
   if (!page || !grid) return;
-  grid.className = ['tp-board', ...[...page.classList].filter(c => c === 'board-wrap' || c.startsWith('glow'))].join(' ');
+  grid.className = ['tp-board', ...(grid.classList.contains('tp-intro') ? ['tp-intro'] : []), ...[...page.classList].filter(c => c === 'board-wrap' || c.startsWith('glow'))].join(' ');
 }
 const wrap = document.querySelector('.board-wrap');
 if (wrap) new MutationObserver(mirrorGlow).observe(wrap, { attributes: true, attributeFilter: ['class'] });
@@ -371,7 +419,7 @@ for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'info-over
 }
 document.addEventListener('visibilitychange', () => {
   if (screen !== 'game') return;
-  if (document.hidden) { clock(false); save(); } else clock(true);
+  if (document.hidden) { endIntro(); clock(false); save(); } else clock(true);
 });
 
 // Back: close what is on top, then step towards the home screen. The game is kept.
