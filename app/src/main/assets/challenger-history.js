@@ -121,8 +121,60 @@ async function copyText(text) {
 }
 
 let who = 'all', period = 'all'; // the list's filters
+let picked = []; // first and last day chosen on the calendar (DECISIONS.md 109)
 let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon, 'cm' Champion
 const TAB_NAMES = { ch: 'Challenger', pd: 'Pet Dragon', cm: 'Champion' };
+
+const dayStart = at => new Date(at).setHours(0, 0, 0, 0);
+const nextDay = at => { const d = new Date(at); d.setDate(d.getDate() + 1); return d.getTime(); };
+const dayName = at => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short',
+  ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+
+// The app's own calendar for one date or two (DECISIONS.md 109). Days with a game carry a dot.
+function calendar(panel, kind, played) {
+  const today = dayStart(Date.now());
+  let first = null;
+  const month = new Date(period === kind ? picked[0] : today);
+  month.setDate(1);
+  const veil = el('div'), box = el('div', 'ch-cal-box');
+  veil.id = 'ch-cal';
+  let began = false; // closes only on a tap that began outside the box
+  veil.onpointerdown = e => { began = e.target === veil; };
+  veil.onclick = e => { if (began && e.target === veil) veil.remove(); };
+  const choose = at => {
+    if (kind === 'range' && first === null) { first = at; paint(); return; }
+    picked = kind === 'range' ? [Math.min(first, at), Math.max(first, at)] : [at, at];
+    period = kind;
+    draw(panel);
+  };
+  function paint() {
+    const y = month.getFullYear(), m = month.getMonth();
+    const turn = by => () => { month.setMonth(month.getMonth() + by); paint(); };
+    const back = button('ch-h-btn ch-cal-turn', '‹', turn(-1)), on = button('ch-h-btn ch-cal-turn', '›', turn(1));
+    back.ariaLabel = 'Earlier month';
+    on.ariaLabel = 'Later month';
+    on.disabled = new Date(y, m + 1, 1).getTime() > today;
+    const head = el('div', 'ch-cal-head');
+    head.append(back, el('strong', '', month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), on);
+    const grid = el('div', 'ch-cal-grid');
+    for (const d of 'SMTWTFS') grid.append(el('span', 'ch-cal-week', d));
+    for (let i = 0; i < new Date(y, m, 1).getDay(); i++) grid.append(el('span'));
+    const marked = first !== null ? [first, first] : period === kind ? picked : [];
+    for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+      const at = new Date(y, m, d).getTime();
+      const cls = at === marked[0] || at === marked[1] ? ' ch-cal-on' : at > marked[0] && at < marked[1] ? ' ch-cal-in' : '';
+      const cell = button('ch-cal-day' + cls + (played.has(at) ? ' ch-cal-dot' : '') + (at === today ? ' ch-cal-today' : ''), d,
+        () => choose(at));
+      cell.disabled = at > today;
+      grid.append(cell);
+    }
+    const ask = kind === 'day' ? 'Pick a date' : first === null ? 'Pick the first date' : `${dayName(first)} to … pick the second date`;
+    box.replaceChildren(el('p', 'ch-cal-ask', ask), head, grid, button('ch-h-btn ch-cal-cancel', 'Cancel', () => veil.remove()));
+  }
+  paint();
+  veil.append(box);
+  panel.append(veil);
+}
 
 function draw(panel) {
   const list = games().filter(g => (g.mode || 'ch') === tab);
@@ -154,49 +206,55 @@ function draw(panel) {
     body.push(el('h4', '', 'By level (won · drawn · lost)'));
     for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
   }
-  // One list, newest first, each game tagged; it can be narrowed by players and by when (DECISIONS.md 108).
-  for (const [options, chosen, choose] of [
-    [[['all', 'All games'], ['one', 'Single Player'], ['two', 'Two Players']], who, id => { who = id; }],
-    [[['all', 'Any time'], ['1', 'Today'], ['7', '7 days'], ['30', '30 days']], period, id => { period = id; }]]) {
-    const line = el('div', 'ch-h-filter');
-    for (const [id, label] of options) {
-      line.append(button('ch-h-btn ch-h-small' + (id === chosen ? ' ch-h-on' : ''), label, () => { choose(id); draw(panel); }));
-    }
-    body.push(line);
+  // One list, newest first, each game tagged; it can be narrowed by players and by when (DECISIONS.md 108, 109).
+  const chip = (label, on, tap) => button('ch-h-btn ch-h-chip' + (on ? ' ch-h-on' : ''), label, tap);
+  const players = el('div', 'ch-h-filter ch-h-three');
+  for (const [id, label] of [['all', 'All games'], ['one', 'Single Player'], ['two', 'Two Players']]) {
+    players.append(chip(label, id === who, () => { who = id; draw(panel); }));
   }
-  const from = period === 'all' ? 0 : new Date().setHours(0, 0, 0, 0) - (Number(period) - 1) * 864e5;
-  const found = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from);
+  const times = el('div', 'ch-h-filter ch-h-four');
+  for (const [id, label] of [['all', 'Any time'], ['1', 'Today'], ['7', '7 days'], ['30', '30 days']]) {
+    times.append(chip(label, id === period, () => { period = id; draw(panel); }));
+  }
+  const dates = el('div', 'ch-h-filter ch-h-two');
+  const played = new Set(list.map(g => dayStart(g.at)));
+  const one = period === 'day' ? dayName(picked[0]) : 'One date';
+  const both = period === 'range' ? `${dayName(picked[0])} – ${dayName(picked[1])}` : 'Two dates';
+  dates.append(chip(one, period === 'day', () => calendar(panel, 'day', played)),
+    chip(both, period === 'range', () => calendar(panel, 'range', played)));
+  body.push(players, times, dates);
+  const byDate = period === 'day' || period === 'range';
+  const from = byDate ? picked[0] : period === 'all' ? 0 : dayStart(Date.now()) - (Number(period) - 1) * 864e5;
+  const to = byDate ? nextDay(picked[1]) : Infinity;
+  const found = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from && g.at < to);
   if (!found.length) body.push(el('p', 'ch-h-empty', 'No games match these choices.'));
+  const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const pair = (cls, ...parts) => { const d = el('div', cls); d.append(...parts); return d; };
   for (const g of found) {
     const row = el('div', 'ch-h-game');
     const when = new Date(g.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    row.append(el('span', 'ch-h-tag' + (g.two ? ' ch-h-tag2' : ''), g.two ? 'Two Players' : 'Single Player'), el('br', ''));
-    if (g.two) {
-      const n = g.events.length;
-      row.append(el('b', 'ch-h-draw', g.title), el('span', '', ` · ${g.reason} · ${when}`),
-        ...(g.names ? [el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`)] : []),
-        el('div', '', `${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
-          (challenger ? `${n} mutation${n === 1 ? '' : 's'}` : TAB_NAMES[tab])));
-      if (g.plies && (challenger || g.start)) {
-        row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
-      }
-      body.push(row);
-      continue;
+    const result = g.two ? el('b', 'ch-h-draw', g.title)
+      : el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]);
+    row.append(pair('ch-h-top', result, el('span', 'ch-h-when', when)), el('div', 'ch-h-reason', g.reason));
+    if (g.two && g.names) row.append(el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`));
+    const facts = el('div', 'ch-h-facts');
+    for (const fact of [
+      ...(g.two ? [] : [levelName(g.level), g.color === 'w' ? 'White' : 'Black']),
+      count(g.moves, 'move'),
+      ...(challenger ? [count(g.events.length, 'mutation')] : []),
+    ]) facts.append(el('span', '', fact));
+    row.append(facts);
+    if (!g.two) {
+      const notes = [g.assist === null ? '' : `Engine played your side (${levelName(g.assist)})`, g.counted ? '' : 'Not counted'];
+      if (notes.some(Boolean)) row.append(el('div', 'ch-h-note', notes.filter(Boolean).join(' · ')));
     }
-    const who = g.assist === null ? '' : ` · engine played your side (${levelName(g.assist)})`;
-    row.append(
-      el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]),
-      el('span', '', ` · ${g.reason} · ${when}`),
-      el('div', '', `${levelName(g.level)} · ${g.color === 'w' ? 'White' : 'Black'} · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
-        `${challenger ? `${g.events.length} mutation${g.events.length === 1 ? '' : 's'}` : TAB_NAMES[tab]}${who}${g.counted ? '' : ' · not counted'}`));
-    if (isCode(g.seed)) {
-      const line = el('div', 'ch-h-code');
-      line.append(el('span', '', 'Code '), el('b', '', shown(g.seed)));
-      const copy = button('ch-h-btn ch-h-small', 'Copy', async () => {
+    if (!g.two && isCode(g.seed)) {
+      const code = pair('ch-h-code', el('span', '', 'Code'), el('b', '', shown(g.seed)));
+      const copy = button('ch-h-btn ch-h-act', 'Copy', async () => {
         copy.textContent = await copyText(shown(g.seed)) ? 'Copied' : 'Not copied';
         setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
       });
-      const again = button('ch-h-btn ch-h-small', 'Play this code', () => {
+      const again = button('ch-h-btn ch-h-act', 'Play this code', () => {
         panel.hidden = true;
         window.pdPlayCode(g);
       });
@@ -204,12 +262,14 @@ function draw(panel) {
         again.disabled = true;
         again.textContent = 'Finish your current game first';
       }
-      line.append(copy, again);
-      row.append(line);
+      row.append(code, pair('ch-h-pair', copy, again));
     }
+    const foot = pair('ch-h-pair ch-h-foot',
+      el('span', 'ch-h-tag' + (g.two ? ' ch-h-tag2' : ''), g.two ? 'Two Players' : 'Single Player'));
     if (Array.isArray(g.plies) && g.plies.length && (challenger || g.start)) {
-      row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
+      foot.append(button('ch-h-btn ch-h-act', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
     }
+    row.append(foot);
     body.push(row);
   }
   const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => {
@@ -243,23 +303,55 @@ addEventListener('DOMContentLoaded', () => {
     #ch-history p{margin-top:.5rem;margin-bottom:.5rem}
     #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
     .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
-    .ch-h-filter{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
-    #ch-history .ch-h-filter .ch-h-btn{opacity:.6}#ch-history .ch-h-filter .ch-h-on{opacity:1}
-    .ch-h-filter+.ch-h-game,.ch-h-filter+.ch-h-empty{margin-top:.8rem}
-    .ch-h-tag{display:inline-block;font-size:.7rem;padding:0 .5rem;margin-bottom:.2rem;border-radius:8px;background:rgba(122,162,255,.22);color:#b9ccff}
-    .ch-h-tag2{background:rgba(245,166,35,.22);color:#ffd48a}
-    .ch-h-names{font-weight:600}
+    .ch-h-filter{display:grid;gap:.4rem;margin-top:.4rem}
+    .ch-h-three{grid-template-columns:repeat(3,1fr);margin-top:.9rem}
+    .ch-h-four{grid-template-columns:repeat(4,1fr)}
+    .ch-h-two{grid-template-columns:repeat(2,1fr)}
+    #ch-history .ch-h-chip{opacity:.6;padding:.45rem .2rem;font-size:.8rem}#ch-history .ch-h-filter .ch-h-on{opacity:1}
+    .ch-h-filter+.ch-h-game,.ch-h-filter+.ch-h-empty{margin-top:.9rem}
     .ch-h-empty{text-align:center;opacity:.75}
     .ch-h-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.8rem}
     .ch-h-cell{display:flex;flex-direction:column;align-items:center;text-align:center;padding:.5rem .2rem;
       border-radius:10px;background:rgba(255,255,255,.07);font-size:.7rem}
     .ch-h-cell b{font-size:1.2rem}
-    .ch-h-game{padding:.5rem .6rem;margin-bottom:.4rem;border-radius:10px;background:rgba(255,255,255,.05);line-height:1.5}
-    .ch-h-code{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin-top:.4rem}
+    .ch-h-game{padding:.75rem;margin-bottom:.6rem;border-radius:14px;background:rgba(255,255,255,.05);
+      border:1px solid rgba(255,255,255,.09);line-height:1.4}
+    .ch-h-top{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem}
+    .ch-h-top b{font-size:1.05rem;min-width:0;overflow-wrap:anywhere}
+    .ch-h-when{flex:none;font-size:.72rem;opacity:.65}
+    .ch-h-reason{opacity:.85}
+    .ch-h-names{margin-top:.35rem;overflow-wrap:anywhere}
+    .ch-h-facts{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.5rem}
+    .ch-h-facts span{font-size:.72rem;padding:.15rem .55rem;border-radius:8px;background:rgba(255,255,255,.08)}
+    .ch-h-note{margin-top:.35rem;font-size:.75rem;opacity:.7}
+    .ch-h-code{display:flex;justify-content:center;align-items:baseline;gap:.5rem;margin-top:.6rem;padding:.4rem;
+      border-radius:10px;background:rgba(0,0,0,.25)}
     .ch-h-code b{letter-spacing:.08em;font-size:.95rem}
-    #ch-history .ch-h-small{padding:.3rem .7rem;font-size:.8rem}
+    .ch-h-pair{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.5rem}
+    .ch-h-foot{padding-top:.6rem;margin-top:.6rem;border-top:1px solid rgba(255,255,255,.09)}
+    #ch-history .ch-h-act{padding:.45rem .5rem;font-size:.82rem}
+    .ch-h-tag{display:flex;align-items:center;justify-content:center;font-size:.82rem;padding:.45rem .5rem;border-radius:12px;
+      border:2px solid rgba(122,162,255,.5);background:rgba(122,162,255,.18);color:#b9ccff}
+    .ch-h-tag2{border-color:rgba(245,166,35,.6);background:rgba(245,166,35,.18);color:#ffd48a}
     #ch-history .ch-h-btn:disabled{opacity:.55}
-    #ch-history .ch-h-replay{display:block;margin-top:.4rem;padding:.35rem .8rem}
+    #ch-cal{position:fixed;inset:0;max-width:none;z-index:1;display:flex;align-items:center;justify-content:center;
+      padding:1rem;background:rgba(8,5,18,.75)}
+    .ch-cal-box{width:100%;max-width:20rem;max-height:100%;overflow-y:auto;padding:.9rem;border-radius:18px;
+      background:#241b42;border:2px solid rgba(245,166,35,.45)}
+    #ch-history .ch-cal-ask{margin:0 0 .6rem;text-align:center;color:#f5c542;font-weight:600}
+    .ch-cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem}
+    #ch-history .ch-cal-turn{min-width:2.6rem;font-size:1.2rem;line-height:1;padding:.35rem}
+    .ch-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.2rem;text-align:center}
+    .ch-cal-week{font-size:.7rem;opacity:.55}
+    .ch-cal-day{position:relative;aspect-ratio:1;font:inherit;color:inherit;padding:0;border:2px solid transparent;
+      border-radius:10px;background:none;-webkit-tap-highlight-color:transparent}
+    .ch-cal-day:disabled{opacity:.25}
+    .ch-cal-today{border-color:rgba(255,255,255,.4)}
+    .ch-cal-in{background:rgba(245,166,35,.22)}
+    .ch-cal-on{background:#f5a623;color:#1b1430;font-weight:700}
+    .ch-cal-dot::after{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;
+      border-radius:50%;background:currentColor}
+    #ch-history .ch-cal-cancel{display:block;margin:.7rem auto 0}
     .ch-h-tabs{display:flex;gap:.5rem;margin-top:.8rem}
     #ch-history .ch-h-tab{flex:1;opacity:.6}
     #ch-history .ch-h-on{opacity:1;border-color:#f5a623;background:rgba(245,166,35,.16)}
