@@ -208,23 +208,23 @@ function draw(panel) {
   }
   // One list, newest first, each game tagged; it can be narrowed by players and by when (DECISIONS.md 108, 109).
   const chip = (label, on, tap) => button('ch-h-btn ch-h-chip' + (on ? ' ch-h-on' : ''), label, tap);
-  const players = el('div', 'ch-h-filter ch-h-three');
+  const players = el('div', 'ch-h-filter ch-h-three ch-h-players');
   for (const [id, label] of [['all', 'All games'], ['one', 'Single Player'], ['two', 'Two Players']]) {
     players.append(chip(label, id === who, () => { who = id; draw(panel); }));
   }
-  const times = el('div', 'ch-h-filter ch-h-four');
-  for (const [id, label] of [['all', 'Any time'], ['1', 'Today'], ['7', '7 days'], ['30', '30 days']]) {
-    times.append(chip(label, id === period, () => { period = id; draw(panel); }));
-  }
-  const dates = el('div', 'ch-h-filter ch-h-two');
+  const times = el('div', 'ch-h-filter ch-h-three');
   const played = new Set(list.map(g => dayStart(g.at)));
   const one = period === 'day' ? dayName(picked[0]) : 'One date';
-  const both = period === 'range' ? `${dayName(picked[0])} – ${dayName(picked[1])}` : 'Two dates';
-  dates.append(chip(one, period === 'day', () => calendar(panel, 'day', played)),
+  // Within a year the third-width button shows day and month only, so the two dates fit.
+  const brief = at => picked[1] - picked[0] < 364 * 864e5
+    ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : dayName(at);
+  const both = period === 'range' ? `${brief(picked[0])} – ${brief(picked[1])}` : 'Two dates';
+  times.append(chip('All time', period === 'all', () => { period = 'all'; draw(panel); }),
+    chip(one, period === 'day', () => calendar(panel, 'day', played)),
     chip(both, period === 'range', () => calendar(panel, 'range', played)));
-  body.push(players, times, dates);
-  const byDate = period === 'day' || period === 'range';
-  const from = byDate ? picked[0] : period === 'all' ? 0 : dayStart(Date.now()) - (Number(period) - 1) * 864e5;
+  body.push(players, times);
+  const byDate = period !== 'all';
+  const from = byDate ? picked[0] : 0;
   const to = byDate ? nextDay(picked[1]) : Infinity;
   const found = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from && g.at < to);
   if (!found.length) body.push(el('p', 'ch-h-empty', 'No games match these choices.'));
@@ -235,15 +235,18 @@ function draw(panel) {
     const when = new Date(g.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
     const result = g.two ? el('b', 'ch-h-draw', g.title)
       : el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]);
-    row.append(pair('ch-h-top', result, el('span', 'ch-h-when', when)), el('div', 'ch-h-reason', g.reason));
-    if (g.two && g.names) row.append(el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`));
+    const reason = el('span', 'ch-h-reason', g.reason);
+    const lead = g.two ? result : pair('ch-h-lead', result, reason);
+    row.append(pair('ch-h-top', lead, el('span', 'ch-h-when', when)));
     const facts = el('div', 'ch-h-facts');
+    if (g.two) facts.append(reason);
     for (const fact of [
       ...(g.two ? [] : [levelName(g.level), g.color === 'w' ? 'White' : 'Black']),
       count(g.moves, 'move'),
       ...(challenger ? [count(g.events.length, 'mutation')] : []),
     ]) facts.append(el('span', '', fact));
     row.append(facts);
+    if (g.two && g.names) row.append(el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`));
     if (!g.two) {
       const notes = [g.assist === null ? '' : `Engine played your side (${levelName(g.assist)})`, g.counted ? '' : 'Not counted'];
       if (notes.some(Boolean)) row.append(el('div', 'ch-h-note', notes.filter(Boolean).join(' · ')));
@@ -304,9 +307,7 @@ addEventListener('DOMContentLoaded', () => {
     #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
     .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
     .ch-h-filter{display:grid;gap:.4rem;margin-top:.4rem}
-    .ch-h-three{grid-template-columns:repeat(3,1fr);margin-top:.9rem}
-    .ch-h-four{grid-template-columns:repeat(4,1fr)}
-    .ch-h-two{grid-template-columns:repeat(2,1fr)}
+    .ch-h-three{grid-template-columns:repeat(3,1fr)}#ch-history .ch-h-players{margin-top:.9rem}
     #ch-history .ch-h-chip{opacity:.6;padding:.45rem .2rem;font-size:.8rem}#ch-history .ch-h-filter .ch-h-on{opacity:1}
     .ch-h-filter+.ch-h-game,.ch-h-filter+.ch-h-empty{margin-top:.9rem}
     .ch-h-empty{text-align:center;opacity:.75}
@@ -320,9 +321,10 @@ addEventListener('DOMContentLoaded', () => {
     .ch-h-top b{font-size:1.05rem;min-width:0;overflow-wrap:anywhere}
     .ch-h-when{flex:none;font-size:.72rem;opacity:.65}
     .ch-h-reason{opacity:.85}
+    .ch-h-lead{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.5rem;min-width:0}
     .ch-h-names{margin-top:.35rem;overflow-wrap:anywhere}
-    .ch-h-facts{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.5rem}
-    .ch-h-facts span{font-size:.72rem;padding:.15rem .55rem;border-radius:8px;background:rgba(255,255,255,.08)}
+    .ch-h-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-top:.35rem}
+    .ch-h-facts span:not(.ch-h-reason){font-size:.72rem;padding:.15rem .55rem;border-radius:8px;background:rgba(255,255,255,.08)}
     .ch-h-note{margin-top:.35rem;font-size:.75rem;opacity:.7}
     .ch-h-code{display:flex;justify-content:center;align-items:baseline;gap:.5rem;margin-top:.6rem;padding:.4rem;
       border-radius:10px;background:rgba(0,0,0,.25)}
