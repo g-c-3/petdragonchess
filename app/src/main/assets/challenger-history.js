@@ -130,17 +130,44 @@ const nextDay = at => { const d = new Date(at); d.setDate(d.getDate() + 1); retu
 const dayName = at => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short',
   ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 
-// The app's own calendar for one date or two (DECISIONS.md 109). Days with a game carry a dot.
+// A box over the list. It closes only on a tap that began outside it; Back closes it too.
+function popup(panel, box, cls) {
+  const veil = el('div', cls);
+  veil.id = 'ch-pop';
+  let began = false;
+  veil.onpointerdown = e => { began = e.target === veil; };
+  veil.onclick = e => { if (began && e.target === veil) veil.remove(); };
+  veil.append(box);
+  panel.append(veil);
+  return veil;
+}
+
+// Deleting needs the word typed, in any capitals (DECISIONS.md 111).
+function confirmDelete(panel, what, remove) {
+  const box = el('div', 'ch-cal-box');
+  const input = Object.assign(el('input', 'ch-del-word'), { type: 'text', autocomplete: 'off', spellcheck: false,
+    placeholder: 'delete', ariaLabel: 'Type delete to confirm' });
+  input.setAttribute('autocapitalize', 'off');
+  const typed = () => input.value.trim().toLowerCase() === 'delete';
+  const go = button('ch-h-btn ch-h-act ch-del-go', 'Delete', () => { if (typed()) remove(); });
+  go.disabled = true;
+  input.oninput = () => { go.disabled = !typed(); };
+  input.onkeydown = e => { if (e.key === 'Enter' && typed()) remove(); };
+  const row = el('div', 'ch-h-pair');
+  box.append(el('p', 'ch-cal-ask', `Delete all ${what} games?`),
+    el('p', 'ch-del-text', 'This cannot be undone. Type delete to confirm.'), input, row);
+  const veil = popup(panel, box, 'ch-pop-high'); // high up, clear of the keyboard
+  row.append(button('ch-h-btn ch-h-act', 'Cancel', () => veil.remove()), go);
+}
+
+// The app's own calendar for one date or two (DECISIONS.md 109). Days with a game are highlighted.
 function calendar(panel, kind, played) {
   const today = dayStart(Date.now());
   let first = null;
   const month = new Date(period === kind ? picked[0] : today);
   month.setDate(1);
-  const veil = el('div'), box = el('div', 'ch-cal-box');
-  veil.id = 'ch-cal';
-  let began = false; // closes only on a tap that began outside the box
-  veil.onpointerdown = e => { began = e.target === veil; };
-  veil.onclick = e => { if (began && e.target === veil) veil.remove(); };
+  const box = el('div', 'ch-cal-box');
+  let veil;
   const choose = at => {
     if (kind === 'range' && first === null) { first = at; paint(); return; }
     picked = kind === 'range' ? [Math.min(first, at), Math.max(first, at)] : [at, at];
@@ -163,7 +190,7 @@ function calendar(panel, kind, played) {
     for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
       const at = new Date(y, m, d).getTime();
       const cls = at === marked[0] || at === marked[1] ? ' ch-cal-on' : at > marked[0] && at < marked[1] ? ' ch-cal-in' : '';
-      const cell = button('ch-cal-day' + cls + (played.has(at) ? ' ch-cal-dot' : '') + (at === today ? ' ch-cal-today' : ''), d,
+      const cell = button('ch-cal-day' + cls + (played.has(at) ? ' ch-cal-has' : '') + (at === today ? ' ch-cal-today' : ''), d,
         () => choose(at));
       cell.disabled = at > today;
       grid.append(cell);
@@ -172,8 +199,7 @@ function calendar(panel, kind, played) {
     box.replaceChildren(el('p', 'ch-cal-ask', ask), head, grid, button('ch-h-btn ch-cal-cancel', 'Cancel', () => veil.remove()));
   }
   paint();
-  veil.append(box);
-  panel.append(veil);
+  veil = popup(panel, box);
 }
 
 function draw(panel) {
@@ -213,7 +239,7 @@ function draw(panel) {
     players.append(chip(label, id === who, () => { who = id; draw(panel); }));
   }
   const times = el('div', 'ch-h-filter ch-h-three');
-  const played = new Set(list.map(g => dayStart(g.at)));
+  const played = new Set(list.filter(g => who === 'all' || (who === 'two') === !!g.two).map(g => dayStart(g.at)));
   const one = period === 'day' ? dayName(picked[0]) : 'One date';
   // Within a year the third-width button shows day and month only, so the two dates fit.
   const brief = at => picked[1] - picked[0] < 364 * 864e5
@@ -233,9 +259,23 @@ function draw(panel) {
   for (const g of found) {
     const row = el('div', 'ch-h-game');
     const when = new Date(g.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const result = g.two ? el('b', 'ch-h-draw', g.title)
+    // Colours sit beside the typed names (DECISIONS.md 111). A side not named by the result or the reason
+    // follows the reason, so both players stay on the card.
+    let title = g.title, why = g.reason;
+    if (g.two && g.names) {
+      const colour = c => c === 'w' ? 'White' : 'Black';
+      const full = c => g.names[c] === colour(c) ? g.names[c] : `${g.names[c]} (${colour(c)})`;
+      const named = ['w', 'b'].some(c => g.names[c] !== colour(c));
+      if (g.winner) {
+        const loser = g.winner === 'w' ? 'b' : 'w';
+        title = `${full(g.winner)} wins`;
+        if (why === `${g.names[loser]} resigned`) why = `${full(loser)} resigned`;
+        else if (named) why = `${why} against ${full(loser)}`;
+      } else if (named) why = `${why}, ${full('w')} vs ${full('b')}`;
+    }
+    const result = g.two ? el('b', 'ch-h-draw', title)
       : el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]);
-    const reason = el('span', 'ch-h-reason', g.reason);
+    const reason = el('span', 'ch-h-reason', why);
     const lead = g.two ? result : pair('ch-h-lead', result, reason);
     row.append(pair('ch-h-top', lead, el('span', 'ch-h-when', when)));
     const facts = el('div', 'ch-h-facts');
@@ -246,7 +286,6 @@ function draw(panel) {
       ...(challenger ? [count(g.events.length, 'mutation')] : []),
     ]) facts.append(el('span', '', fact));
     row.append(facts);
-    if (g.two && g.names) row.append(el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`));
     if (!g.two) {
       const notes = [g.assist === null ? '' : `Engine played your side (${levelName(g.assist)})`, g.counted ? '' : 'Not counted'];
       if (notes.some(Boolean)) row.append(el('div', 'ch-h-note', notes.filter(Boolean).join(' · ')));
@@ -275,18 +314,13 @@ function draw(panel) {
     row.append(foot);
     body.push(row);
   }
-  const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => {
-    if (clear.dataset.sure) { // only the games of the mode shown
-      try {
-        const rest = games().filter(g => (g.mode || 'ch') !== tab);
-        if (rest.length) localStorage.setItem(KEY, JSON.stringify(rest)); else localStorage.removeItem(KEY);
-      } catch (error) { /* storage unavailable */ }
-      draw(panel);
-      return;
-    }
-    clear.dataset.sure = '1';
-    clear.textContent = `Tap again to delete the ${TAB_NAMES[tab]} games`;
-  });
+  const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => confirmDelete(panel, TAB_NAMES[tab], () => {
+    try { // only the games of the mode shown
+      const rest = games().filter(g => (g.mode || 'ch') !== tab);
+      if (rest.length) localStorage.setItem(KEY, JSON.stringify(rest)); else localStorage.removeItem(KEY);
+    } catch (error) { /* storage unavailable */ }
+    draw(panel);
+  }));
   body.push(clear);
   panel.replaceChildren(...body);
 }
@@ -310,6 +344,11 @@ addEventListener('DOMContentLoaded', () => {
     .ch-h-three{grid-template-columns:repeat(3,1fr)}#ch-history .ch-h-players{margin-top:.9rem}
     #ch-history .ch-h-chip{opacity:.6;padding:.45rem .2rem;font-size:.8rem}#ch-history .ch-h-filter .ch-h-on{opacity:1}
     .ch-h-filter+.ch-h-game,.ch-h-filter+.ch-h-empty{margin-top:.9rem}
+    #ch-pop.ch-pop-high{align-items:flex-start;padding-top:calc(12vh + env(safe-area-inset-top,0px))}
+    #ch-history .ch-del-text{margin:0 0 .6rem;text-align:center}
+    .ch-del-word{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;color:inherit;text-align:center;padding:.6rem;
+      border-radius:12px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);user-select:text;-webkit-user-select:text}
+    #ch-history .ch-del-go:not(:disabled){border-color:#ff6b78;background:rgba(255,107,120,.22)}
     .ch-h-empty{text-align:center;opacity:.75}
     .ch-h-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.8rem}
     .ch-h-cell{display:flex;flex-direction:column;align-items:center;text-align:center;padding:.5rem .2rem;
@@ -322,7 +361,6 @@ addEventListener('DOMContentLoaded', () => {
     .ch-h-when{flex:none;font-size:.72rem;opacity:.65}
     .ch-h-reason{opacity:.85}
     .ch-h-lead{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.5rem;min-width:0}
-    .ch-h-names{margin-top:.35rem;overflow-wrap:anywhere}
     .ch-h-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;margin-top:.35rem}
     .ch-h-facts span:not(.ch-h-reason){font-size:.72rem;padding:.15rem .55rem;border-radius:8px;background:rgba(255,255,255,.08)}
     .ch-h-note{margin-top:.35rem;font-size:.75rem;opacity:.7}
@@ -336,7 +374,7 @@ addEventListener('DOMContentLoaded', () => {
       border:2px solid rgba(122,162,255,.5);background:rgba(122,162,255,.18);color:#b9ccff}
     .ch-h-tag2{border-color:rgba(245,166,35,.6);background:rgba(245,166,35,.18);color:#ffd48a}
     #ch-history .ch-h-btn:disabled{opacity:.55}
-    #ch-cal{position:fixed;inset:0;max-width:none;z-index:1;display:flex;align-items:center;justify-content:center;
+    #ch-pop{position:fixed;inset:0;max-width:none;z-index:1;display:flex;align-items:center;justify-content:center;
       padding:1rem;background:rgba(8,5,18,.75)}
     .ch-cal-box{width:100%;max-width:20rem;max-height:100%;overflow-y:auto;padding:.9rem;border-radius:18px;
       background:#241b42;border:2px solid rgba(245,166,35,.45)}
@@ -349,10 +387,9 @@ addEventListener('DOMContentLoaded', () => {
       border-radius:10px;background:none;-webkit-tap-highlight-color:transparent}
     .ch-cal-day:disabled{opacity:.25}
     .ch-cal-today{border-color:rgba(255,255,255,.4)}
+    .ch-cal-has{background:rgba(61,220,132,.28);border-color:#3ddc84;font-weight:700}
     .ch-cal-in{background:rgba(245,166,35,.22)}
     .ch-cal-on{background:#f5a623;color:#1b1430;font-weight:700}
-    .ch-cal-dot::after{content:'';position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;
-      border-radius:50%;background:currentColor}
     #ch-history .ch-cal-cancel{display:block;margin:.7rem auto 0}
     .ch-h-tabs{display:flex;gap:.5rem;margin-top:.8rem}
     #ch-history .ch-h-tab{flex:1;opacity:.6}
