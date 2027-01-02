@@ -279,3 +279,34 @@
     return window.pdShareChipsHeight(d, W, S);
   };
 })();
+
+// A game's length for the card; games kept before version 1.0.3 did not store it.
+window.pdGameTime = seconds => {
+  if (seconds === undefined) return '—';
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = String(seconds % 60).padStart(2, '0');
+  return h ? `${h}h ${String(m).padStart(2, '0')}m ${s}s` : `${m}m ${s}s`;
+};
+
+// The card of a Two Players game, from its history record (DECISIONS.md 106, 107). board: 64 squares from a8, the
+// final position, or the opening of a Chaos game.
+window.pdTwoData = (kept, board) => {
+  const words = { add: 'Added', del: 'Removed', swap: 'Swapped' }, counts = { add: 'added', del: 'removed', swap: 'swapped' };
+  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+  const n = kept.events.length;
+  const data = {
+    two: kept.mode, outcome: kept.title, cleanOutcome: kept.title, badge: kept.winner ? 'win' : 'draw',
+    preset: { emoji: '⚔️', name: '2 Players', tier: 0,
+      label: kept.clock ? `${kept.clock} min clock` : kept.clock === 0 ? 'No clock' : 'Two players' },
+    moves: kept.moves, gameTime: window.pdGameTime(kept.time), playerColorLabel: 'White',
+    startBoard: board.map(p => (p ? { color: p.color, type: p.type } : null)), boardFlipped: false,
+    boardLabel: kept.mode === 'ch' ? '' : kept.mode === 'pd' && kept.start ? undefined : 'THE FINAL POSITION',
+  };
+  if (kept.mode === 'ch') {
+    data.mutChips = kept.events.map(([kind, types]) => ({ kind, types: types.map(t => t.toUpperCase()) }));
+    const parts = Object.keys(counts).map(k => [kept.events.filter(e => e[0] === k).length, counts[k]]).filter(p => p[0]);
+    const items = kept.events.map(([k, types]) => `${words[k]} ${types.map(t => names[t] || t).join(' and ')}`);
+    data.mutLines = n ? [`⚡ ${n} mutation${n === 1 ? '' : 's'}: ${parts.map(p => p.join(' ')).join(' · ')}`,
+      items.slice(0, 3).join(' · ') + (n > 3 ? ` · +${n - 3} more` : '')] : ['⚡ No mutations this game'];
+  }
+  return data;
+};

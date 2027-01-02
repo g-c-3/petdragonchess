@@ -288,34 +288,17 @@ function record(title, why) {
   const whole = round.key === 'ch' ? events.length === chess.st.events : round.key !== 'pd' || !!game.start;
   const winner = title === 'Draw' ? null : title === `${NAME.w} wins` ? 'w' : 'b';
   const kept = { at: Date.now(), mode: round.key, title, reason: why, winner, result: winner ? 'decided' : 'draw',
-    color: 'w', level: selectedDifficulty, moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
+    color: 'w', level: selectedDifficulty, clock: game.minutes, time: Math.floor(game.spent / 1000), moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
     events: events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]), record: events,
     plies: whole ? plies : undefined };
   archiveTwo(kept);
   return kept;
 }
 
-// The page's own share card, filled for two players.
+// The page's own share card, filled for two players and turned to the side that asked.
 function share(kept, turned) {
-  const chaos = round.key === 'pd', board = chaos && game.start ? new ChaosGame(game.start).board() : game.chess.board().flat();
-  const words = { add: 'Added', del: 'Removed', swap: 'Swapped' }, counts = { add: 'added', del: 'removed', swap: 'swapped' };
-  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
-  const n = kept.events.length, seconds = Math.floor(game.spent / 1000), two = v => String(v).padStart(2, '0');
-  const data = {
-    two: round.key, outcome: kept.title, cleanOutcome: kept.title, badge: kept.winner ? 'win' : 'draw',
-    preset: { emoji: '⚔️', name: '2 Players', tier: 0, label: game.minutes ? `${game.minutes} min clock` : 'No clock' },
-    moves: kept.moves, gameTime: `${Math.floor(seconds / 60)}m ${two(seconds % 60)}s`, playerColorLabel: 'White',
-    startBoard: board.map(p => (p ? { color: p.color, type: p.type } : null)), boardFlipped: false,
-    boardLabel: round.key === 'ch' ? '' : chaos && game.start ? undefined : 'THE FINAL POSITION',
-  };
-  if (round.key === 'ch') {
-    data.mutChips = kept.events.map(([kind, types]) => ({ kind, types: types.map(t => t.toUpperCase()) }));
-    const parts = Object.keys(counts).map(k => [kept.events.filter(e => e[0] === k).length, counts[k]]).filter(p => p[0]);
-    const items = kept.events.map(([k, types]) => `${words[k]} ${types.map(t => names[t] || t).join(' and ')}`);
-    data.mutLines = n ? [`⚡ ${n} mutation${n === 1 ? '' : 's'}: ${parts.map(p => p.join(' ')).join(' · ')}`,
-      items.slice(0, 3).join(' · ') + (n > 3 ? ` · +${n - 3} more` : '')] : ['⚡ No mutations this game'];
-  }
-  _shareData = data;
+  const board = round.key === 'pd' && game.start ? new ChaosGame(game.start).board() : game.chess.board().flat();
+  _shareData = window.pdTwoData(kept, board);
   window.showShareCard();
   document.getElementById('share-modal-overlay').classList.toggle('tp-turned', turned);
 }

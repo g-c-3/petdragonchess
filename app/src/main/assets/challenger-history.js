@@ -38,6 +38,7 @@ export function summary(rec, game) {
   });
   return {
     at: game.at,
+    time: game.time, // seconds, for the share card of a replay
     color: game.color,
     result: game.winner === null ? 'draw' : game.winner === game.color ? 'win' : 'loss',
     reason: game.reason,
@@ -57,7 +58,8 @@ export function summary(rec, game) {
 export function archive(rec) {
   if (!rec.plies.length || gameOverReasonText === 'Aborted') return;
   const list = games();
-  list.push(summary(rec, { at: Date.now(), color: playerColor, level: selectedDifficulty,
+  const time = _gameStartTime === null ? undefined : Math.floor((Date.now() - _gameStartTime) / 1000);
+  list.push(summary(rec, { time, at: Date.now(), color: playerColor, level: selectedDifficulty,
     winner: gameOverWinner, reason: gameOverReasonText, seed: window.pdGameSeed && window.pdGameSeed() }));
   while (list.length > KEEP) list.shift();
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (error) { /* storage full: this game is not kept */ }
@@ -151,14 +153,22 @@ function draw(panel) {
     body.push(el('h4', '', 'By level (won · drawn · lost)'));
     for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
   }
-  body.push(el('h4', '', 'Games'));
-  for (const g of [...list].reverse()) {
+  // Single Player and Two Players games are listed apart, each under its heading (DECISIONS.md 107).
+  const newest = [...list].reverse();
+  let group = null;
+  for (const g of [...newest.filter(g => !g.two), ...newest.filter(g => g.two)]) {
+    const kind = g.two ? 'Two Players' : 'Single Player';
+    if (kind !== group) {
+      if (group) body.push(el('hr', 'ch-h-line'));
+      body.push(el('h4', 'ch-h-group', kind));
+      group = kind;
+    }
     const row = el('div', 'ch-h-game');
     const when = new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     if (g.two) {
       const n = g.events.length;
       row.append(el('b', 'ch-h-draw', g.title), el('span', '', ` · ${g.reason} · ${when}`),
-        el('div', '', `Two Players · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
+        el('div', '', `${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
           (challenger ? `${n} mutation${n === 1 ? '' : 's'}` : TAB_NAMES[tab])));
       if (g.plies && (challenger || g.start)) {
         row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
@@ -226,6 +236,8 @@ addEventListener('DOMContentLoaded', () => {
     #ch-history p{margin-top:.5rem;margin-bottom:.5rem}
     #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
     .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
+    #ch-history .ch-h-group{font-size:1.05rem;letter-spacing:.04em}
+    #ch-history .ch-h-line{border:0;border-top:2px solid rgba(245,166,35,.45);margin-top:1.1rem}
     .ch-h-empty{text-align:center;opacity:.75}
     .ch-h-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.8rem}
     .ch-h-cell{display:flex;flex-direction:column;align-items:center;text-align:center;padding:.5rem .2rem;

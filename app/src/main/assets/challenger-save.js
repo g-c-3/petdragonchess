@@ -14,7 +14,7 @@ const STANDARD_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 let rec = null;       // the game being recorded: { plies, events, checked }
 let recKey = null;    // the page's moveHistory array the record belongs to
 let restoring = false;
-let replayKey = null;  // the moveHistory array of a game shown from the history: it has nothing to share
+let replayKey = null;  // the moveHistory array of a game shown from the history
 let boardMode = null;  // the mode of the game on the board
 let paused = null;     // set while the New Game card is open over an unfinished game (DECISIONS.md 89)
 let held = null;       // an engine move that arrived while paused
@@ -166,7 +166,6 @@ window.updatePlayerBars = function (...args) {
 const pageActionBtns = window.updateGameActionBtns;
 window.updateGameActionBtns = function (...args) {
   const out = pageActionBtns.apply(this, args);
-  if (replayKey === moveHistory) document.getElementById('share-game-btn').style.display = 'none';
   if (rec && customGameOver) { // a finished game goes to the history and is not resumed
     const done = recKey === moveHistory ? rec : null;
     clear(done?.mode || 'ch'); // the game is over: its saved copy goes, the other mode's stays
@@ -217,6 +216,20 @@ window.pdSavedGame = (mode = 'ch') => {
   const s = read(mode);
   return s && { plies: s.plies.length, color: s.color };
 };
+
+// The share card of a replayed game, as it was when the game ended (DECISIONS.md 107).
+function shareReplay(g) {
+  if (g.two) {
+    _shareData = window.pdTwoData(g, g.mode === 'pd' ? boardSnapshots[0] : customBoard);
+    return;
+  }
+  captureShareData(g.result === 'draw' ? 'Draw' : g.result === 'win' ? 'You win' : 'Defeated');
+  const code = /^[A-Z0-9]{8}$/.test(g.seed || '') ? `${g.seed.slice(0, 4)}-${g.seed.slice(4)}` : null;
+  _shareData.gameTime = window.pdGameTime(g.time);
+  // The stored game's code, not that of the game set up to replay it.
+  if (g.mode === 'pd') _shareData.boardLabel = code ? `THE GAME STARTED IN THIS UNBELIEVABLE POSITION · CODE ${code}` : undefined;
+  else if (!g.mode || g.mode === 'ch') _shareData.code = code;
+}
 
 // A finished game from the history is played again silently and opened at its first position, ready for the
 // page's own replay buttons (DECISIONS.md 71). Nothing is saved or counted; a saved game in progress stays.
@@ -280,6 +293,7 @@ window.pdReplayGame = function (g) {
       label('player-name').textContent = 'White';
       label('engine-name').textContent = 'Black';
     }
+    shareReplay(g); // while the board still shows the last position
     showSnapshot(0);
     updateNavButtons();
   } catch (error) {
