@@ -12,6 +12,15 @@ const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inla
 const TIMES = [0, 5, 10, 15, 20, 30, 45, 60];
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NAME = { w: 'White', b: 'Black' };
+const NAMES_KEY = 'pd_two_names', SIDE_KEY = 'pd_two_side';
+// Names are shown as text in several places: characters with a meaning in a page are left out.
+const clean = s => String(s || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 12);
+const other = c => (c === 'w' ? 'b' : 'w');
+// Player 1 sits at the bottom of the screen in either colour (DECISIONS.md 108).
+const nameOf = color => game.players[color === game.p1 ? 0 : 1];
+const flipped = () => game.p1 === 'b';
+const onTop = color => color !== game.p1;
+const savedNames = () => { try { const n = JSON.parse(read(NAMES_KEY)); return [clean(n[0]), clean(n[1])]; } catch { return ['', '']; } };
 
 const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key, value) => { try { value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* not kept */ } };
@@ -94,6 +103,12 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .tp-dot{width:18px;height:18px;border-radius:50%;border:2px solid #e9a82a}
 #tp .tp-sheet.hues{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tp-sheet.hues h2{grid-column:1/-1;margin:0}
 #tp .tp-sheet.hues button{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0;padding:6px 2px;font-size:12px}.tp-sheet.hues img{width:40px;height:40px;background:#b58863;border-radius:6px}
+#tp.tp-covered>.tp-side,#tp.tp-covered>.tp-board{visibility:hidden}
+.tp-name{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#d6c9ac}
+.tp-name input{height:46px;border-radius:12px;border:1px solid #5c4a28;background:#1b1622;color:#f6e7c8;font:inherit;font-size:17px;padding:0 14px;user-select:text;-webkit-user-select:text}
+.tp-pick{display:flex;align-items:center;gap:8px;font-size:14px;color:#d6c9ac}.tp-pick span{flex:1}
+#tp .tp-pick button{height:44px;width:84px;border-radius:12px;border:1px solid #5c4a28;background:#1b1622}#tp .tp-pick .sel{border-color:#f5a623;background:#4a3714}
+.tp-label{font-size:13px;color:#d6c9ac;margin-bottom:-10px}
 .picker-overlay.tp-turned,#share-modal-overlay.tp-turned{transform:rotate(180deg)}
 </style>`);
 
@@ -120,7 +135,7 @@ const pause = () => { if (game?.since) { game.spent = spent(); game.since = 0; }
 function save() {
   if (!game) return;
   write(saveKey(), game.over ? null : JSON.stringify({ v: 1, fen: round.key === 'pd' ? game.chess.fen : undefined,
-    moves: game.chess.history(), ch: game.chess.data?.(), start: game.start, spent: spent(), clocks: game.clocks, minutes: game.minutes }));
+    moves: game.chess.history(), ch: game.chess.data?.(), start: game.start, p1: game.p1, players: game.players, spent: spent(), clocks: game.clocks, minutes: game.minutes }));
 }
 function load() {
   try {
@@ -128,11 +143,12 @@ function load() {
     const chaos = round.key === 'pd';
     const chess = s.ch ? new TwoChallenger(s.ch) : chaos ? new ChaosGame(s.fen) : new Chess();
     for (const m of s.ch ? [] : s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
-    return { chess, clocks: s.clocks, minutes: s.minutes, start: s.start, spent: s.spent || 0, over: null };
+    return { chess, clocks: s.clocks, minutes: s.minutes, start: s.start, p1: s.p1 === 'b' ? 'b' : 'w', players: s.players || ['Player 1', 'Player 2'], spent: s.spent || 0, over: null };
   } catch { write(saveKey(), null); return null; }
 }
 
 function show(name) {
+  root.classList.remove('tp-covered');
   screen = name;
   root.hidden = false;
   root.textContent = '';
@@ -168,20 +184,40 @@ function choose(openSingle, card = round) {
 function clockPage() {
   show('time');
   let minutes = TIMES.includes(+read(TIME_KEY)) ? +read(TIME_KEY) : 0;
-  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><h1>Two Players</h1><small>Choose the clock for each side</small>
-    <div class="tp-mid"><div class="tp-times">${TIMES.map(m => `<button data-m="${m}" class="${m === minutes ? 'sel' : ''}">${m ? m + ' min' : '∞'}</button>`).join('')}</div>
+  let p1 = read(SIDE_KEY) === 'b' ? 'b' : 'w';
+  const page = $(`<div class="tp-menu"><button class="tp-back" aria-label="Back">‹</button><h1>Two Players</h1><small>Names, colour and clock</small>
+    <div class="tp-mid"><label class="tp-name">Player 1 · bottom of the screen<input data-n="0" maxlength="12" placeholder="Player 1" autocomplete="off" enterkeyhint="done"></label>
+    <label class="tp-name">Player 2 · top of the screen<input data-n="1" maxlength="12" placeholder="Player 2" autocomplete="off" enterkeyhint="done"></label>
+    <div class="tp-pick"><span>Player 1 plays</span><button data-c="w" class="${p1 === 'w' ? 'sel' : ''}">White</button><button data-c="b" class="${p1 === 'b' ? 'sel' : ''}">Black</button></div>
+    <small class="tp-label">Clock for each side</small><div class="tp-times">${TIMES.map(m => `<button data-m="${m}" class="${m === minutes ? 'sel' : ''}">${m ? m + ' min' : '∞'}</button>`).join('')}</div>
     <button class="tp-start">Start Game</button></div></div>`);
   root.append(page);
   on(page, '.tp-back', () => choose(single));
+  const inputs = [...page.querySelectorAll('input')], names = savedNames();
+  inputs.forEach((input, i) => {
+    input.value = names[i];
+    // A tap empties the box for typing; leaving it empty brings the earlier name back.
+    input.onfocus = () => { input.dataset.was = input.value; input.value = ''; };
+    input.onblur = () => { if (!clean(input.value)) input.value = input.dataset.was || ''; };
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+  });
+  on(page, '.tp-pick button', (e, button) => {
+    p1 = button.dataset.c;
+    page.querySelectorAll('.tp-pick button').forEach(b => b.classList.toggle('sel', b === button));
+  });
   on(page, '[data-m]', (e, button) => {
     minutes = +button.dataset.m;
     page.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b === button));
   });
   on(page, '.tp-start', () => {
     write(TIME_KEY, String(minutes));
+    write(SIDE_KEY, p1);
+    const typed = inputs.map(input => clean(input.value));
+    write(NAMES_KEY, JSON.stringify(typed));
+    const players = typed.map((name, i) => name || `Player ${i + 1}`);
     const chess = round.key === 'pd' ? new ChaosGame(chaosOpening()) : round.key === 'ch' ? new TwoChallenger() : new Chess();
     const start = round.key === 'pd' ? chess.fen : new Chess().fen();
-    play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, start, spent: 0, over: null });
+    play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, start, p1, players, spent: 0, over: null });
     save();
     if (round.key === 'pd') startIntro();
   });
@@ -193,7 +229,7 @@ function play(next) {
   game.since = Date.now();
   selected = null;
   show('game');
-  root.innerHTML = '<div class="tp-side top" data-c="b"></div><div class="tp-board"></div><div class="tp-side" data-c="w"></div>';
+  root.innerHTML = `<div class="tp-side top" data-c="${other(game.p1)}"></div><div class="tp-board"></div><div class="tp-side" data-c="${game.p1}"></div>`;
   bindBoard(root.querySelector('.tp-board'));
   window._acquireWakeLock?.();
   draw();
@@ -209,7 +245,7 @@ async function mutation() {
   selected = null;
   clock(false);
   draw();
-  await mutate(now.chess, { alive, root, img, sound: kind => window.pdSound?.(kind), show: board => { now.view = board; draw(); } });
+  await mutate(now.chess, { alive, root, img, flip: flipped(), sound: kind => window.pdSound?.(kind), show: board => { now.view = board; draw(); } });
   now.busy = false;
   now.view = null;
   if (!alive()) return;
@@ -222,9 +258,9 @@ async function mutation() {
 // Ends the game if the position is over; `mover` made the last change.
 function ended(mover) {
   const { chess } = game;
-  if (chess.isCheckmate()) finish(`${NAME[chess.turn() === 'w' ? 'b' : 'w']} wins`, 'by checkmate');
+  if (chess.isCheckmate()) finish(other(chess.turn()), 'by checkmate');
   else if (chess.isDraw()) {
-    finish('Draw', chess.isStalemate() ? 'by stalemate' : chess.isThreefoldRepetition() ? 'by threefold repetition'
+    finish(null, chess.isStalemate() ? 'by stalemate' : chess.isThreefoldRepetition() ? 'by threefold repetition'
       : chess.isInsufficientMaterial() ? 'too few pieces to mate' : 'by the fifty-move rule');
   } else return false;
   return true;
@@ -235,9 +271,14 @@ const time = s => {
   return h ? `${h}:${two(m)}:${two(t % 60)}` : `${m}:${two(t % 60)}`;
 };
 function clock(run) {
+  // The part of a tenth of a second since the last tick is counted too, so stopping often gains nothing.
+  if (tick && !run && game && !game.over) {
+    const turn = game.chess.turn();
+    game.clocks[turn] = Math.max(0.01, game.clocks[turn] - (performance.now() - last) / 1000);
+  }
   clearInterval(tick);
   tick = 0;
-  if (!run || intro || !game || game.busy || game.over || !game.minutes || document.hidden) return;
+  if (!run || covered() || intro || !game || game.busy || game.over || !game.minutes || document.hidden) return;
   last = performance.now();
   let saved = last;
   tick = setInterval(() => {
@@ -254,10 +295,11 @@ function flag(loser) {
   const winner = loser === 'w' ? 'b' : 'w';
   const left = game.chess.board().flat().filter(p => p && p.color === winner && p.type !== 'k').map(p => p.type);
   const bare = !left.length || (left.length === 1 && 'nb'.includes(left[0]));
-  finish(bare ? 'Draw' : `${NAME[winner]} wins`, bare ? 'Time ran out; too few pieces to mate' : 'on time');
+  finish(bare ? null : winner, bare ? 'Time ran out; too few pieces to mate' : 'on time');
 }
 
-function finish(title, why) {
+function finish(winner, why) {
+  const title = winner === 'abort' ? 'Game aborted' : winner ? `${nameOf(winner)} wins` : 'Draw';
   game.over = { title, why };
   endIntro();
   clock(false);
@@ -267,7 +309,7 @@ function finish(title, why) {
   sheet = null;
   pause();
   save();
-  const kept = title === 'Game aborted' ? null : record(title, why);
+  const kept = winner === 'abort' ? null : record(winner, title, why);
   window._releaseWakeLock?.();
   window.playSound?.('gameOver');
   draw();
@@ -280,15 +322,14 @@ function finish(title, why) {
 
 // The finished game goes to the history (DECISIONS.md 106). A game saved by an older version may lack what a
 // replay needs (a Chaos opening, or earlier mutations): it is then listed without one.
-function record(title, why) {
+function record(winner, title, why) {
   const { chess } = game;
   const plies = chess.history({ verbose: true }).map(m => [m.from, m.to, m.promotion || m.uci?.[4] || '']);
   if (!plies.length) return null;
   const events = chess.events || [];
   const whole = round.key === 'ch' ? events.length === chess.st.events : round.key !== 'pd' || !!game.start;
-  const winner = title === 'Draw' ? null : title === `${NAME.w} wins` ? 'w' : 'b';
   const kept = { at: Date.now(), mode: round.key, title, reason: why, winner, result: winner ? 'decided' : 'draw',
-    color: 'w', level: selectedDifficulty, clock: game.minutes, time: Math.floor(game.spent / 1000), moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
+    color: game.p1, names: { w: nameOf('w'), b: nameOf('b') }, level: selectedDifficulty, clock: game.minutes, time: Math.floor(game.spent / 1000), moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
     events: events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]), record: events,
     plies: whole ? plies : undefined };
   archiveTwo(kept);
@@ -304,7 +345,20 @@ function share(kept, turned) {
 }
 
 function openSheet(node) { sheet?.remove(); sheet = node; root.append(node); }
-function closeSheet() { sheet?.remove(); sheet = null; }
+function closeSheet() { sheet?.remove(); sheet = null; uncover(); }
+// In a timed game the clocks stop and the players' sides and board are hidden while a setting is open, so the
+// stopped time cannot be used to study the position (DECISIONS.md 108).
+const covered = () => root.classList.contains('tp-covered');
+function cover() {
+  if (!game?.minutes || game.over) return;
+  clock(false);
+  root.classList.add('tp-covered');
+}
+function uncover() {
+  if (!covered()) return;
+  root.classList.remove('tp-covered');
+  clock(true);
+}
 function clearAsk() {
   clearTimeout(askTimer);
   ask = null;
@@ -327,8 +381,8 @@ function askFor(color) {
   askTimer = setTimeout(clearAsk, 3000);
   on(bar, '.no', clearAsk);
   on(bar, '.yes', () => {
-    if (label === 'Abort') finish('Game aborted', 'No result');
-    else finish(`${NAME[color === 'w' ? 'b' : 'w']} wins`, `${NAME[color]} resigned`);
+    if (label === 'Abort') finish('abort', 'No result');
+    else finish(other(color), `${nameOf(color)} resigned`);
   });
 }
 
@@ -336,10 +390,12 @@ function askFor(color) {
 function picker(name, color) {
   const id = { palette: 'palette', sound: 'sound', glow: 'glow', info: 'info' }[name];
   ({ palette: window.openPalettePicker, sound: window.openSoundPicker, glow: window.openGlowPicker, info: window.openInfoPicker })[name]?.();
-  document.getElementById(`${id}-overlay`)?.classList.toggle('tp-turned', color === 'b');
+  document.getElementById(`${id}-overlay`)?.classList.toggle('tp-turned', onTop(color));
+  if (document.getElementById(`${id}-overlay`)?.classList.contains('show')) cover();
 }
 function pieces(color) {
-  openSheet($(`<div class="tp-veil"><div class="tp-sheet ${color === 'b' ? 'turned' : ''}"><h2>Piece style</h2>${SETS.map(([key, label]) =>
+  cover();
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet ${onTop(color) ? 'turned' : ''}"><h2>Piece style</h2>${SETS.map(([key, label]) =>
     `<button class="opt ${key === set ? 'sel' : ''}" data-set="${key}"><span>${label}</span><i><img src="${src('w', 'k', key)}" alt=""><img src="${src('b', 'n', key)}" alt=""></i></button>`).join('')}</div></div>`));
   on(sheet, '[data-set]', (e, button) => { set = button.dataset.set; write(SETS_KEY, set); closeSheet(); draw(); });
   sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
@@ -349,7 +405,8 @@ async function colours(color) {
   const file = `two-player/${set}/wN.svg`;
   if (!art[file]) art[file] = await fetch(file).then(r => (r.ok ? r.text() : '')).catch(() => '');
   if (screen !== 'game') return;
-  openSheet($(`<div class="tp-veil"><div class="tp-sheet hues ${color === 'b' ? 'turned' : ''}"><h2>Piece colour</h2>${PIECE_STYLES.map((style, i) =>
+  cover();
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet hues ${onTop(color) ? 'turned' : ''}"><h2>Piece colour</h2>${PIECE_STYLES.map((style, i) =>
     `<button class="${i === hue ? 'sel' : ''}" data-hue="${i}"><img src="${art[file] ? recolour(art[file], shade(style.color)) : file}" alt=""><span>${style.name}</span></button>`).join('')}</div></div>`));
   on(sheet, '[data-hue]', (e, button) => { hue = Number(button.dataset.hue); write(COLOUR_KEY, String(hue)); closeSheet(); draw(); });
   sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
@@ -362,17 +419,18 @@ function draw() {
   const board = game.view || chess.board().flat();
   const balance = board.reduce((sum, p) => sum + (p ? VALUE[p.type] * (p.color === 'w' ? 1 : -1) : 0), 0);
   for (const side of root.querySelectorAll('.tp-side')) {
-    const color = side.dataset.c, mine = chess.turn() === color && !game.over, other = color === 'w' ? 'b' : 'w';
+    const color = side.dataset.c, mine = chess.turn() === color && !game.over;
     const taken = history.filter(m => m.color === color && m.captured).map(m => m.captured);
     const score = color === 'w' ? balance : -balance;
     const { label, off } = corner(color);
+    const held = game.busy && game.minutes; // no settings during a mutation check
     const stacks = [...'pnbrq'].map(type => [type, taken.filter(t => t === type).length]).filter(s => s[1]);
-    side.innerHTML = `<div class="tp-bar ${mine ? 'on' : ''}"><b>${NAME[color]}</b><span>${game.over ? 'Game over' : game.busy ? 'Mutation check' : mine ? (chess.isCheck() ? 'Check! Your turn' : 'Your turn') : 'Waiting'}</span><time>${game.minutes ? time(game.clocks[color]) : '∞'}</time></div>
-      <div class="tp-cap">${stacks.map(([type, n]) => `<span>${img(other, type).repeat(n)}</span>`).join('') || 'Nothing captured yet'}${score > 0 ? `<em>+${score}</em>` : ''}</div>
+    side.innerHTML = `<div class="tp-bar ${mine ? 'on' : ''}"><b>${nameOf(color)}</b><span>${game.over ? 'Game over' : game.busy ? 'Mutation check' : mine ? (chess.isCheck() ? 'Check! Your turn' : 'Your turn') : 'Waiting'}</span><time>${game.minutes ? time(game.clocks[color]) : '∞'}</time></div>
+      <div class="tp-cap">${stacks.map(([type, n]) => `<span>${img(other(color), type).repeat(n)}</span>`).join('') || 'Nothing captured yet'}${score > 0 ? `<em>+${score}</em>` : ''}</div>
       <div class="tp-tools"><button class="tp-end ${label === 'Resign' ? 'res' : ''}" ${off || game.busy ? 'disabled' : ''}>${label}</button>
-      <button class="tp-tool" data-t="palette" aria-label="Board colours">🎨</button><button class="tp-tool" data-t="pieces" aria-label="Piece style">${img('w', 'n')}</button>
-      <button class="tp-tool" data-t="colour" aria-label="Piece colour"><i class="tp-dot" style="background:${tint() || '#fffaf0'}"></i></button><button class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
-      <button class="tp-tool ${glowOn ? 'on' : ''}" data-t="glow" aria-label="Glow">✨</button><button class="tp-tool" data-t="info" aria-label="Info">ℹ️</button></div>`;
+      <button ${held ? 'disabled' : ''} class="tp-tool" data-t="palette" aria-label="Board colours">🎨</button><button ${held ? 'disabled' : ''} class="tp-tool" data-t="pieces" aria-label="Piece style">${img('w', 'n')}</button>
+      <button ${held ? 'disabled' : ''} class="tp-tool" data-t="colour" aria-label="Piece colour"><i class="tp-dot" style="background:${tint() || '#fffaf0'}"></i></button><button ${held ? 'disabled' : ''} class="tp-tool" data-t="sound" aria-label="Sound">${soundOn ? '🔊' : '🔇'}</button>
+      <button ${held ? 'disabled' : ''} class="tp-tool ${glowOn ? 'on' : ''}" data-t="glow" aria-label="Glow">✨</button><button ${held ? 'disabled' : ''} class="tp-tool" data-t="info" aria-label="Info">ℹ️</button></div>`;
     on(side, '.tp-end', () => askFor(color));
     on(side, '[data-t]', (e, button) => (button.dataset.t === 'pieces' ? pieces(color) : button.dataset.t === 'colour' ? colours(color) : picker(button.dataset.t, color)));
   }
@@ -382,7 +440,8 @@ function draw() {
   const move = history.at(-1);
   const targets = selected ? chess.moves({ square: selected, verbose: true }).map(m => m.to) : [];
   const grid = root.querySelector('.tp-board');
-  if (!intro) grid.innerHTML = board.map((p, i) => {
+  if (!intro) grid.innerHTML = board.map((_, at) => {
+    const i = flipped() ? 63 - at : at, p = board[i]; // Black at the bottom: the board turned half round
     const name = 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8));
     const classes = ['sq', (i + Math.floor(i / 8)) % 2 ? 'dark' : 'light'];
     if (move && (move.from === name || move.to === name)) classes.push('last');
@@ -403,12 +462,12 @@ function startIntro() {
   cells.forEach((cell, i) => {
     const row = Math.floor(i / 8);
     if (row > 1 && row < 6) return;
-    const type = row === 1 || row === 6 ? 'p' : 'rnbqkbnr'[i % 8];
+    const type = row === 1 || row === 6 ? 'p' : 'rnbqkbnr'[flipped() ? 7 - i % 8 : i % 8];
     const now = document.createElement('div'), old = document.createElement('div');
     now.className = 'piece';
     now.append(...cell.querySelectorAll('img'));
     old.className = 'pd-old';
-    old.innerHTML = img(row < 2 ? 'b' : 'w', type);
+    old.innerHTML = img((row < 2) !== flipped() ? 'b' : 'w', type);
     cell.append(now, old);
     intro.nodes.push(old);
   });
@@ -449,7 +508,7 @@ function tryMove(from, to) {
   if (!options.length) { selected = null; return draw(); }
   if (!options[0].promotion) return apply({ from, to });
   const color = game.chess.turn();
-  openSheet($(`<div class="tp-veil"><div class="tp-sheet pro ${color === 'b' ? 'turned' : ''}"><h2>Promote to</h2>${[...'qrbn'].map(t => `<button data-p="${t}">${img(color, t)}</button>`).join('')}</div></div>`));
+  openSheet($(`<div class="tp-veil"><div class="tp-sheet pro ${onTop(color) ? 'turned' : ''}"><h2>Promote to</h2>${[...'qrbn'].map(t => `<button data-p="${t}">${img(color, t)}</button>`).join('')}</div></div>`));
   on(sheet, '[data-p]', (e, button) => { closeSheet(); apply({ from, to, promotion: button.dataset.p }); });
   // The board acts on the finger landing, so that tap's click arrives on this veil: only a tap begun here closes it.
   let began = false;
@@ -482,7 +541,11 @@ if (wrap) new MutationObserver(mirrorGlow).observe(wrap, { attributes: true, att
 // Sound and glow show on both sides' buttons: redraw when a shared picker closes.
 for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'info-overlay']) {
   const node = document.getElementById(id);
-  if (node) new MutationObserver(() => { if (!node.classList.contains('show')) draw(); })
+  if (node) new MutationObserver(() => {
+    if (node.classList.contains('show') || document.querySelector('.picker-overlay.show')) return;
+    draw();
+    if (!sheet) uncover();
+  })
     .observe(node, { attributes: true, attributeFilter: ['class'] });
 }
 document.addEventListener('visibilitychange', () => {

@@ -290,15 +290,18 @@ window.pdGameTime = seconds => {
 // The card of a Two Players game, from its history record (DECISIONS.md 106, 107). board: 64 squares from a8, the
 // final position, or the opening of a Chaos game.
 window.pdTwoData = (kept, board) => {
+  // Both names on the card; games kept without names say which colour won.
+  const pair = ({ names, winner, title }) => !names ? title
+    : winner ? `${names[winner]} wins vs ${names[winner === 'w' ? 'b' : 'w']}` : `Draw: ${names.w} and ${names.b}`;
   const words = { add: 'Added', del: 'Removed', swap: 'Swapped' }, counts = { add: 'added', del: 'removed', swap: 'swapped' };
   const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
   const n = kept.events.length;
   const data = {
-    two: kept.mode, outcome: kept.title, cleanOutcome: kept.title, badge: kept.winner ? 'win' : 'draw',
+    two: kept.mode, outcome: kept.title, cleanOutcome: pair(kept), badge: kept.winner ? 'win' : 'draw',
     preset: { emoji: '⚔️', name: '2 Players', tier: 0,
       label: kept.clock ? `${kept.clock} min clock` : kept.clock === 0 ? 'No clock' : 'Two players' },
     moves: kept.moves, gameTime: window.pdGameTime(kept.time), playerColorLabel: 'White',
-    startBoard: board.map(p => (p ? { color: p.color, type: p.type } : null)), boardFlipped: false,
+    startBoard: board.map(p => (p ? { color: p.color, type: p.type } : null)), boardFlipped: kept.color === 'b',
     boardLabel: kept.mode === 'ch' ? '' : kept.mode === 'pd' && kept.start ? undefined : 'THE FINAL POSITION',
   };
   if (kept.mode === 'ch') {

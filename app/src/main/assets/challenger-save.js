@@ -290,8 +290,9 @@ window.pdReplayGame = function (g) {
     updateGameActionBtns();
     if (g.two) {
       ownName = label('player-name').textContent;
-      label('player-name').textContent = 'White';
-      label('engine-name').textContent = 'Black';
+      const names = g.names || { w: 'White', b: 'Black' }; // the replay is seen from Player 1's side
+      label('player-name').textContent = names[g.color];
+      label('engine-name').textContent = names[g.color === 'w' ? 'b' : 'w'];
     }
     shareReplay(g); // while the board still shows the last position
     showSnapshot(0);

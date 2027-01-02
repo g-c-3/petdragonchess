@@ -119,7 +119,8 @@ export async function mutate(model, ui) {
   for (const next of [half, after]) { // White's change, then Black's (DECISIONS.md 56)
     if (!ui.alive()) return;
     ui.show(next);
-    const cells = ui.root.querySelectorAll('.tp-board .sq');
+    const squares = [...ui.root.querySelectorAll('.tp-board .sq')];
+    const cells = ui.flip ? squares.reverse() : squares; // in the model's order, from a8
     const marks = [], code = p => p ? p.color + p.type : null;
     next.forEach((p, i) => {
       const old = last[i];

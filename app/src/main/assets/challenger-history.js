@@ -120,6 +120,7 @@ async function copyText(text) {
   return ok;
 }
 
+let who = 'all', period = 'all'; // the list's filters
 let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon, 'cm' Champion
 const TAB_NAMES = { ch: 'Challenger', pd: 'Pet Dragon', cm: 'Champion' };
 
@@ -153,21 +154,27 @@ function draw(panel) {
     body.push(el('h4', '', 'By level (won · drawn · lost)'));
     for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
   }
-  // Single Player and Two Players games are listed apart, each under its heading (DECISIONS.md 107).
-  const newest = [...list].reverse();
-  let group = null;
-  for (const g of [...newest.filter(g => !g.two), ...newest.filter(g => g.two)]) {
-    const kind = g.two ? 'Two Players' : 'Single Player';
-    if (kind !== group) {
-      if (group) body.push(el('hr', 'ch-h-line'));
-      body.push(el('h4', 'ch-h-group', kind));
-      group = kind;
+  // One list, newest first, each game tagged; it can be narrowed by players and by when (DECISIONS.md 108).
+  for (const [options, chosen, choose] of [
+    [[['all', 'All games'], ['one', 'Single Player'], ['two', 'Two Players']], who, id => { who = id; }],
+    [[['all', 'Any time'], ['1', 'Today'], ['7', '7 days'], ['30', '30 days']], period, id => { period = id; }]]) {
+    const line = el('div', 'ch-h-filter');
+    for (const [id, label] of options) {
+      line.append(button('ch-h-btn ch-h-small' + (id === chosen ? ' ch-h-on' : ''), label, () => { choose(id); draw(panel); }));
     }
+    body.push(line);
+  }
+  const from = period === 'all' ? 0 : new Date().setHours(0, 0, 0, 0) - (Number(period) - 1) * 864e5;
+  const found = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from);
+  if (!found.length) body.push(el('p', 'ch-h-empty', 'No games match these choices.'));
+  for (const g of found) {
     const row = el('div', 'ch-h-game');
-    const when = new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    const when = new Date(g.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    row.append(el('span', 'ch-h-tag' + (g.two ? ' ch-h-tag2' : ''), g.two ? 'Two Players' : 'Single Player'), el('br', ''));
     if (g.two) {
       const n = g.events.length;
       row.append(el('b', 'ch-h-draw', g.title), el('span', '', ` · ${g.reason} · ${when}`),
+        ...(g.names ? [el('div', 'ch-h-names', `${g.names.w} (White) vs ${g.names.b} (Black)`)] : []),
         el('div', '', `${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
           (challenger ? `${n} mutation${n === 1 ? '' : 's'}` : TAB_NAMES[tab])));
       if (g.plies && (challenger || g.start)) {
@@ -236,8 +243,12 @@ addEventListener('DOMContentLoaded', () => {
     #ch-history p{margin-top:.5rem;margin-bottom:.5rem}
     #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
     .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
-    #ch-history .ch-h-group{font-size:1.05rem;letter-spacing:.04em}
-    #ch-history .ch-h-line{border:0;border-top:2px solid rgba(245,166,35,.45);margin-top:1.1rem}
+    .ch-h-filter{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.6rem}
+    #ch-history .ch-h-filter .ch-h-btn{opacity:.6}#ch-history .ch-h-filter .ch-h-on{opacity:1}
+    .ch-h-filter+.ch-h-game,.ch-h-filter+.ch-h-empty{margin-top:.8rem}
+    .ch-h-tag{display:inline-block;font-size:.7rem;padding:0 .5rem;margin-bottom:.2rem;border-radius:8px;background:rgba(122,162,255,.22);color:#b9ccff}
+    .ch-h-tag2{background:rgba(245,166,35,.22);color:#ffd48a}
+    .ch-h-names{font-weight:600}
     .ch-h-empty{text-align:center;opacity:.75}
     .ch-h-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.4rem;margin-top:.8rem}
     .ch-h-cell{display:flex;flex-direction:column;align-items:center;text-align:center;padding:.5rem .2rem;
