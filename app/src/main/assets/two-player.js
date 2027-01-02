@@ -135,7 +135,7 @@ const pause = () => { if (game?.since) { game.spent = spent(); game.since = 0; }
 function save() {
   if (!game) return;
   write(saveKey(), game.over ? null : JSON.stringify({ v: 1, fen: round.key === 'pd' ? game.chess.fen : undefined,
-    moves: game.chess.history(), ch: game.chess.data?.(), start: game.start, p1: game.p1, players: game.players, spent: spent(), clocks: game.clocks, minutes: game.minutes }));
+    moves: game.chess.history(), times: game.times, ch: game.chess.data?.(), start: game.start, p1: game.p1, players: game.players, spent: spent(), clocks: game.clocks, minutes: game.minutes }));
 }
 function load() {
   try {
@@ -143,7 +143,7 @@ function load() {
     const chaos = round.key === 'pd';
     const chess = s.ch ? new TwoChallenger(s.ch) : chaos ? new ChaosGame(s.fen) : new Chess();
     for (const m of s.ch ? [] : s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
-    return { chess, clocks: s.clocks, minutes: s.minutes, start: s.start, p1: s.p1 === 'b' ? 'b' : 'w', players: s.players || ['Player 1', 'Player 2'], spent: s.spent || 0, over: null };
+    return { chess, times: s.times || [], clocks: s.clocks, minutes: s.minutes, start: s.start, p1: s.p1 === 'b' ? 'b' : 'w', players: s.players || ['Player 1', 'Player 2'], spent: s.spent || 0, over: null };
   } catch { write(saveKey(), null); return null; }
 }
 
@@ -331,6 +331,7 @@ function record(winner, title, why) {
   const kept = { at: Date.now(), mode: round.key, title, reason: why, winner, result: winner ? 'decided' : 'draw',
     color: game.p1, names: { w: nameOf('w'), b: nameOf('b') }, level: selectedDifficulty, clock: game.minutes, time: Math.floor(game.spent / 1000), moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
     events: events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]), record: events,
+    times: game.times, states: chess.marks,
     plies: whole ? plies : undefined };
   archiveTwo(kept);
   return kept;
@@ -519,6 +520,8 @@ function apply(request) {
   const { chess } = game;
   clock(false);
   const move = chess.move(request);
+  // The time left after each move, kept with the game for a later Retry (DECISIONS.md 112).
+  if (game.minutes) (game.times ||= [])[chess.history().length - 1] = { w: game.clocks.w, b: game.clocks.b };
   selected = null;
   // A move ends a confirmation: what the button does may have changed.
   clearAsk();

@@ -18,6 +18,7 @@ export class TwoChallenger {
     for (const m of s.moves || []) this.c.move(m);
     this.st = s.st || { seed: Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-'), draws: 0, counter: 0, events: 0, bias: 0, postponed: 0 };
     this.due = !!s.due; // a Black move whose check has not finished
+    this.marks = s.marks || {}; // the mutation schedule after each checked move, for a later Retry (112)
     for (const name of ['turn', 'board', 'get', 'moves', 'fen', 'isCheck', 'isCheckmate', 'isDraw', 'isStalemate', 'isThreefoldRepetition', 'isInsufficientMaterial']) {
       this[name] = (...a) => this.c[name](...a);
     }
@@ -28,7 +29,7 @@ export class TwoChallenger {
     return move;
   }
   history(options) { return this.past.concat(this.c.history(options)); }
-  data() { return { base: this.base, past: this.past, moves: this.c.history(), st: this.st, due: this.due, events: this.events }; }
+  data() { return { base: this.base, past: this.past, moves: this.c.history(), st: this.st, due: this.due, events: this.events, marks: this.marks }; }
 
   // Runs the check after a Black move. Nothing is kept if the game is left before it ends.
   async check(alive) {
@@ -61,6 +62,7 @@ export class TwoChallenger {
       this.base = result.fen;
       this.c = new Chess(result.fen);
     }
+    this.marks[this.history().length] = this.st;
     return result;
   }
 }

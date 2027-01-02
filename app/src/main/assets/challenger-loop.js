@@ -167,7 +167,7 @@ window.pdLoopState = () => game && key === moveHistory
       postponed: game.postponed, warned }
   : null;
 window.pdLoopRestore = state => {
-  key = moveHistory;
+  key = state ? moveHistory : null; // none yet: the next check makes the game
   engine = engine || createEvalEngine();
   pending = null;
   holding = false;

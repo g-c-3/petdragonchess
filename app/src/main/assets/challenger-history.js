@@ -45,7 +45,11 @@ export function summary(rec, game) {
     moves: Math.ceil(rec.plies.length / 2),
     level: mostPlayed(theirs) ?? game.level,
     assist: mostPlayed(assist),
-    counted,
+    counted: counted && !rec.retry,
+    player: rec.name || 'Slayer',
+    minutes: rec.minutes || 0,
+    states: rec.states,
+    retry: rec.retry || undefined, // the game this one was retried from (DECISIONS.md 112)
     events: rec.events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]),
     mode: rec.mode || 'ch',
     start: rec.mode !== 'ch' ? rec.startFen : undefined, // the opening of a Pet Dragon game, for the replay
@@ -122,6 +126,9 @@ async function copyText(text) {
 
 let who = 'all', period = 'all'; // the list's filters
 let picked = []; // first and last day chosen on the calendar (DECISIONS.md 109)
+let search = null; // the text being searched for in the players' names; null while the search is shut (114)
+const namesOf = g => g.two ? Object.values(g.names || { w: 'White', b: 'Black' }) : [g.player || 'Slayer'];
+const GLASS = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>';
 let tab = 'ch'; // the mode shown: 'ch' Challenger, 'pd' Pet Dragon, 'cm' Champion
 const TAB_NAMES = { ch: 'Challenger', pd: 'Pet Dragon', cm: 'Champion' };
 
@@ -207,12 +214,28 @@ function draw(panel) {
   const s = stats(list.filter(g => !g.two));
   const challenger = tab === 'ch';
   const head = el('div', 'ch-h-head');
-  head.append(el('strong', '', 'History & stats'), button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
+  const glass = button('ch-h-btn ch-h-glass' + (search === null ? '' : ' ch-h-on'), '', () => {
+    search = search === null ? '' : null;
+    draw(panel);
+    panel.querySelector('.ch-h-search')?.focus();
+  });
+  glass.innerHTML = GLASS;
+  glass.ariaLabel = 'Search by player name';
+  const ends = el('div', 'ch-h-ends');
+  if (list.length) ends.append(glass);
+  ends.append(button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
+  head.append(el('strong', '', 'History & stats'), ends);
   const tabs = el('div', 'ch-h-tabs');
   for (const [id, label] of Object.entries(TAB_NAMES)) {
     tabs.append(button('ch-h-btn ch-h-tab' + (id === tab ? ' ch-h-on' : ''), label, () => { tab = id; draw(panel); }));
   }
-  const body = [head, tabs];
+  const box = Object.assign(el('input', 'ch-h-search'), { type: 'search', placeholder: 'Player name', autocomplete: 'off',
+    maxLength: 12, value: search ?? '', ariaLabel: 'Player name' });
+  box.enterKeyHint = 'search';
+  box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+  // While searching, the figures make way so the games found are in view above the keyboard.
+  const searching = search !== null;
+  const body = searching ? [head, box, tabs] : [head, tabs];
   if (!list.length) {
     body.push(el('p', 'ch-h-empty', `No finished ${TAB_NAMES[tab]} games yet.`));
     panel.replaceChildren(...body);
@@ -225,10 +248,10 @@ function draw(panel) {
     cell.append(el('b', '', value), el('span', '', label));
     grid.append(cell);
   }
-  body.push(grid);
-  if (challenger) body.push(el('p', '', `Mutations: ${s.kinds.add} added · ${s.kinds.del} removed · ${s.kinds.swap} swapped`));
-  if (challenger && s.common) body.push(el('p', '', `Most common: ${s.common}`));
-  if (s.levels.length) {
+  if (!searching) body.push(grid);
+  if (challenger && !searching) body.push(el('p', '', `Mutations: ${s.kinds.add} added · ${s.kinds.del} removed · ${s.kinds.swap} swapped`));
+  if (challenger && s.common && !searching) body.push(el('p', '', `Most common: ${s.common}`));
+  if (s.levels.length && !searching) {
     body.push(el('h4', '', 'By level (won · drawn · lost)'));
     for (const l of s.levels) body.push(el('p', '', `${levelName(l.level)}: ${l.win} · ${l.draw} · ${l.loss}`));
   }
@@ -249,15 +272,17 @@ function draw(panel) {
     chip(one, period === 'day', () => calendar(panel, 'day', played)),
     chip(both, period === 'range', () => calendar(panel, 'range', played)));
   body.push(players, times);
+  const results = el('div', 'ch-h-list');
+  body.push(results);
   const byDate = period !== 'all';
   const from = byDate ? picked[0] : 0;
   const to = byDate ? nextDay(picked[1]) : Infinity;
-  const found = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from && g.at < to);
-  if (!found.length) body.push(el('p', 'ch-h-empty', 'No games match these choices.'));
+  const matching = [...list].reverse().filter(g => (who === 'all' || (who === 'two') === !!g.two) && g.at >= from && g.at < to);
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const pair = (cls, ...parts) => { const d = el('div', cls); d.append(...parts); return d; };
-  for (const g of found) {
+  const card = g => {
     const row = el('div', 'ch-h-game');
+    row.dataset.at = g.at;
     const when = new Date(g.at).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
     // Colours sit beside the typed names (DECISIONS.md 111). A side not named by the result or the reason
     // follows the reason, so both players stay on the card.
@@ -281,7 +306,7 @@ function draw(panel) {
     const facts = el('div', 'ch-h-facts');
     if (g.two) facts.append(reason);
     for (const fact of [
-      ...(g.two ? [] : [levelName(g.level), g.color === 'w' ? 'White' : 'Black']),
+      ...(g.two ? [] : [g.player || 'Slayer', levelName(g.level), g.color === 'w' ? 'White' : 'Black']),
       count(g.moves, 'move'),
       ...(challenger ? [count(g.events.length, 'mutation')] : []),
     ]) facts.append(el('span', '', fact));
@@ -306,14 +331,27 @@ function draw(panel) {
       }
       row.append(code, pair('ch-h-pair', copy, again));
     }
-    const foot = pair('ch-h-pair ch-h-foot',
-      el('span', 'ch-h-tag' + (g.two ? ' ch-h-tag2' : ''), g.two ? 'Two Players' : 'Single Player'));
+    const tags = el('div', 'ch-h-tags');
+    tags.append(el('span', 'ch-h-tag' + (g.two ? ' ch-h-tag2' : ''), g.two ? 'Two Players' : 'Single Player'));
+    if (g.retry) {
+      // A tap on the tag goes to the game this one was retried from, if it is still kept.
+      if (list.some(o => o.at === g.retry.of)) tags.append(button('ch-h-tag ch-h-retried', 'Retried ›', () => showGame(panel, g.retry.of)));
+      else tags.append(el('span', 'ch-h-tag ch-h-gone', 'Retried · original removed'));
+    }
+    const foot = pair('ch-h-pair ch-h-foot', tags);
     if (Array.isArray(g.plies) && g.plies.length && (challenger || g.start)) {
       foot.append(button('ch-h-btn ch-h-act', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
     }
     row.append(foot);
-    body.push(row);
-  }
+    return row;
+  };
+  const fill = () => {
+    const wanted = (search || '').trim().toLocaleLowerCase();
+    const found = wanted ? matching.filter(g => namesOf(g).some(n => n.toLocaleLowerCase().includes(wanted))) : matching;
+    results.replaceChildren(...(found.length ? found.map(card) : [el('p', 'ch-h-empty', 'No games match these choices.')]));
+  };
+  box.oninput = () => { search = box.value; fill(); }; // only the list is redrawn, so the keyboard stays
+  fill();
   const clear = button('ch-h-btn ch-h-clear', 'Clear history', () => confirmDelete(panel, TAB_NAMES[tab], () => {
     try { // only the games of the mode shown
       const rest = games().filter(g => (g.mode || 'ch') !== tab);
@@ -323,6 +361,16 @@ function draw(panel) {
   }));
   body.push(clear);
   panel.replaceChildren(...body);
+}
+
+function showGame(panel, at) {
+  who = 'all';
+  period = 'all';
+  search = null;
+  draw(panel);
+  const row = panel.querySelector(`.ch-h-game[data-at="${at}"]`);
+  row?.scrollIntoView({ block: 'center' });
+  row?.classList.add('ch-h-found');
 }
 
 addEventListener('DOMContentLoaded', () => {
@@ -340,6 +388,16 @@ addEventListener('DOMContentLoaded', () => {
     #ch-history p{margin-top:.5rem;margin-bottom:.5rem}
     #ch-history h4{margin-top:1rem;margin-bottom:.4rem;color:#f5c542}
     .ch-h-head{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem}
+    .ch-h-ends,.ch-h-tags{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+    #ch-history .ch-h-glass{display:flex;align-items:center;padding:.5rem .65rem}
+    #ch-history input.ch-h-search{display:block;width:100%;box-sizing:border-box;margin-top:.6rem;font:inherit;font-size:16px;color:#fff;
+      background:rgba(255,255,255,.08);border:2px solid rgba(245,166,35,.45);border-radius:22px;padding:.55rem 1rem;animation:ch-h-open .25s ease}
+    @keyframes ch-h-open{from{width:2.6rem;opacity:0}}
+    #ch-history .ch-h-foot>button{align-self:center}
+    #ch-history button.ch-h-retried{cursor:pointer;font:inherit;font-size:.75rem;color:#1b1430;background:#f5c542;border:1px solid #f5c542;padding:.3rem .7rem}
+    #ch-history .ch-h-gone{opacity:.6}
+    #ch-history .ch-h-found{animation:ch-h-flash 2s ease}
+    @keyframes ch-h-flash{0%,60%{box-shadow:0 0 0 3px #f5c542}100%{box-shadow:0 0 0 3px transparent}}
     .ch-h-filter{display:grid;gap:.4rem;margin-top:.4rem}
     .ch-h-three{grid-template-columns:repeat(3,1fr)}#ch-history .ch-h-players{margin-top:.9rem}
     #ch-history .ch-h-chip{opacity:.6;padding:.45rem .2rem;font-size:.8rem}#ch-history .ch-h-filter .ch-h-on{opacity:1}

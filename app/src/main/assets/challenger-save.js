@@ -8,6 +8,10 @@ const KEY = 'pd_challenger_save_v1';
 const KEY_PD = 'pd_petdragon_save_v1';
 const KEY_CM = 'pd_champion_save_v1';
 const keyOf = mode => mode === 'pd' ? KEY_PD : mode === 'cm' ? KEY_CM : KEY;
+const NAME_KEY = 'pd_player_name_v1';
+const ownerName = () => {
+  try { return localStorage.getItem(NAME_KEY)?.trim() || 'Slayer'; } catch (error) { return 'Slayer'; }
+};
 const modeNow = () => window.chMode ? 'ch' : window.cmMode ? 'cm' : 'pd'; // Challenger, Champion (81), Pet Dragon
 const STANDARD_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -41,7 +45,10 @@ function save() {
     localStorage.setItem(keyOf(mode), JSON.stringify({
       v: 1,
       start: pd ? rec.startFen : undefined, // a Pet Dragon game starts from its own opening
-      seed: mode === 'pd' ? window.pdGameSeed() : undefined,
+      seed: mode === 'cm' ? undefined : window.pdGameSeed(),
+      name: rec.name,
+      states: rec.states, // Challenger: the mutation schedule after each checked move, for Retry (DECISIONS.md 112)
+      retry: rec.retry,
       difficulty: paused ? paused.difficulty : selectedDifficulty,
       playerLevel: riggerPlayerDifficulty, // the engine-assist side's own level (DECISIONS.md 73)
       color: playerColor,
@@ -126,6 +133,7 @@ let ownName = null;
 const label = id => document.getElementById(id);
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
+  showRetry(null);
   if (ownName !== null) {
     label('player-name').textContent = ownName;
     label('engine-name').textContent = modeNow() === 'pd' ? 'Pet Dragon' : 'Nightwing';
@@ -139,8 +147,11 @@ window.startGame = function (...args) {
   if (!restoring && modeNow() === 'cm') window.pdNextFen = STANDARD_FEN; // Champion: normal chess, castling included
   let out;
   try { out = pageStartGame.apply(this, args); } finally { if (code) window.pdChaosRandom = null; }
+  const name = asName || ownerName();
+  label('player-name').textContent = name;
   // Both modes are recorded for the history (DECISIONS.md 76) and saved for Resume (79).
-  rec = { plies: [], events: [], checked: 0, mode: modeNow(), startFen: gameStartFen };
+  rec = { plies: [], events: [], checked: 0, mode: modeNow(), startFen: gameStartFen, name,
+    minutes: clockEnabled ? selectedTimeMinutes : 0, states: {}, retry: null };
   recKey = moveHistory;
   if (window.chMode) window.pdBindSeed();
   else if (code) window.pdOpeningDone(code);
@@ -152,7 +163,11 @@ window.startGame = function (...args) {
 const pageApplyMove = window.applyCustomMove;
 window.applyCustomMove = function (from, to, promo, ...rest) {
   const san = pageApplyMove.call(this, from, to, promo, ...rest);
-  if (!restoring && rec && recKey === moveHistory) rec.plies.push([from, to, promo || '']);
+  if (!restoring && rec && recKey === moveHistory) {
+    const ply = [from, to, promo || ''];
+    if (clockEnabled) ply[5] = [clockPlayerSecs, clockEngineSecs]; // the time left after this move, for Retry
+    rec.plies.push(ply);
+  }
   return san;
 };
 
@@ -196,6 +211,8 @@ window.pdNoteEvent = result => {
 window.pdChecked = () => {
   if (!rec || recKey !== moveHistory) return;
   rec.checked = moveHistory.length;
+  const state = window.pdLoopState();
+  if (state) rec.states[moveHistory.length] = state;
   save();
 };
 
@@ -245,8 +262,10 @@ window.pdReplayGame = function (g) {
     selectedDifficulty = g.level;
     setupColor = g.color === 'w' ? 'white' : 'black';
     selectedTimeMinutes = 0;
+    asName = g.player || 'Slayer';
     setupStart();
     clockEnabled = false;
+    const snaps = [0]; // the snapshot shown once each number of moves has been made
     const eventAt = new Map((g.record || []).map(e => [e.at, e]));
     g.plies.forEach(([from, to, promo], i) => {
       if (eventAt.has(i)) window.pdRestoreEvent(eventAt.get(i));
@@ -263,6 +282,7 @@ window.pdReplayGame = function (g) {
       recordPosition();
       customInCheck = isInCheck(customBoard, customTurn);
       snapBoard();
+      snaps.push(boardSnapshots.length - 1);
     });
     if (eventAt.has(g.plies.length)) window.pdRestoreEvent(eventAt.get(g.plies.length));
     window.pdLoopRestore(null);
@@ -295,6 +315,7 @@ window.pdReplayGame = function (g) {
       label('engine-name').textContent = names[g.color === 'w' ? 'b' : 'w'];
     }
     shareReplay(g); // while the board still shows the last position
+    showRetry(g.two ? null : { g, snaps });
     showSnapshot(0);
     updateNavButtons();
   } catch (error) {
@@ -303,7 +324,63 @@ window.pdReplayGame = function (g) {
     return;
   } finally {
     restoring = false;
+    asName = null;
   }
+};
+
+// Retry: a replayed Single Player game goes on from the position shown, as a new game that names the one it
+// came from (DECISIONS.md 112). It is written as a saved game and opened the way Resume opens one.
+let asName = null; // the name of the game being resumed or replayed
+let retrying = null;
+const retryButton = Object.assign(document.createElement('button'), { type: 'button', className: 'pd-retry', hidden: true });
+const retryCss = document.createElement('style');
+retryCss.textContent = `.pd-retry{display:block;margin:6px auto;min-height:40px;padding:8px 22px;border-radius:20px;font:inherit;font-size:14px;
+  font-weight:600;color:#1b1430;background:#f5c542;border:1px solid #f5c542;cursor:pointer}
+  .pd-retry[hidden]{display:none}.pd-retry:disabled{color:#f6eedc;background:transparent;border-color:rgba(232,184,109,.45);opacity:.7}`;
+document.head.append(retryCss);
+document.getElementById('game-msg').after(retryButton);
+// Moves made at the position on screen; null on the last position, where there is nothing left to play.
+const retryPly = () => {
+  if (viewIndex === -1 || viewIndex >= boardSnapshots.length - 1) return null;
+  const k = retrying.snaps.findLastIndex(s => s <= viewIndex);
+  return k >= 0 && k < retrying.g.plies.length ? k : null;
+};
+function showRetry(next) {
+  retrying = next;
+  retryButton.hidden = !next;
+}
+function drawRetry() {
+  if (!retrying || replayKey !== moveHistory) return;
+  const busy = !!window.pdSavedGame(retrying.g.mode || 'ch'); // one unfinished game per mode (DECISIONS.md 89)
+  const ply = retryPly();
+  retryButton.disabled = busy || ply === null;
+  retryButton.textContent = busy ? 'Finish your current game first' : ply === null ? 'Step back to retry' : 'Retry from here';
+}
+const pageNav = window.updateNavButtons;
+window.updateNavButtons = function (...args) {
+  const out = pageNav.apply(this, args);
+  drawRetry();
+  return out;
+};
+retryButton.onclick = () => {
+  const ply = retrying && retryPly();
+  if (ply !== null) window.pdRetry(retrying.g, ply);
+};
+window.pdRetry = function (g, k) {
+  const m = g.mode || 'ch';
+  if (window.pdSavedGame(m)) return;
+  const plies = g.plies.slice(0, k);
+  const states = Object.fromEntries(Object.entries(g.states || {}).filter(([at]) => +at <= k));
+  const at = Math.max(-1, ...Object.keys(states).map(Number));
+  try {
+    localStorage.setItem(keyOf(m), JSON.stringify({
+      v: 1, start: m === 'ch' ? undefined : g.start, seed: g.seed || undefined, name: g.player,
+      difficulty: g.level, playerLevel: g.level, color: g.color, minutes: g.minutes || 0, plies,
+      events: (g.record || []).filter(e => e.at <= k), check: false, states, loop: states[at] || null,
+      clocks: k ? plies[k - 1][5] || null : null, elapsed: 0, retry: { of: g.at, ply: k },
+    }));
+  } catch (error) { return; } // storage full: the replay stays as it is
+  window.pdResumeGame(m);
 };
 
 // A new game with the code, level and side of a game from the history (DECISIONS.md 72). The history offers it only
@@ -328,6 +405,8 @@ window.pdResumeGame = function (mode = 'ch') {
     selectedDifficulty = s.difficulty;
     setupColor = s.color === 'w' ? 'white' : 'black';
     selectedTimeMinutes = s.minutes;
+    asName = s.name || 'Slayer';
+    if (mode === 'ch' && s.seed) window.pdSetSeed(s.seed);
     setupStart();
     if (DIFFICULTY_PRESETS[s.playerLevel]) { // a game saved before this version has none: the assist side keeps the engine's level
       const preset = DIFFICULTY_PRESETS[s.playerLevel];
@@ -362,7 +441,8 @@ window.pdResumeGame = function (mode = 'ch') {
     if (mode === 'pd' && s.seed) window.pdOpeningDone(s.seed); // the game keeps its code
 
     rec = { plies: s.plies.slice(), events: (s.events || []).slice(), checked: s.check ? s.plies.length - 1 : s.plies.length,
-      mode, startFen: pd ? s.start : undefined };
+      mode, startFen: pd ? s.start : undefined, name: s.name || 'Slayer', minutes: s.minutes,
+      states: s.states || {}, retry: s.retry || null };
     recKey = moveHistory;
     stopClock();
     initClocks(); // also hides the clocks of a game without time control
@@ -384,6 +464,7 @@ window.pdResumeGame = function (mode = 'ch') {
     return;
   } finally {
     restoring = false;
+    asName = null;
     updatePlayerBars(); // starts the clock of the side to move and saves again
   }
   if (s.check) window.checkGameOver(); // the unfinished check of Black's last move
@@ -403,3 +484,22 @@ window._riggerPickTier = (side, tier) =>
 
 // Thinking time grows with the level: 0.3 s at level 1 to 6 s at level 20, every round, both sides (DECISIONS.md 100).
 window._moveTimeFor = preset => (DIFFICULTY_PRESETS.indexOf(preset) + 1) * 300;
+
+// The Single Player name, changed on the level screen above side, difficulty and clock (DECISIONS.md 113).
+const firstStep = document.querySelector('#setup-overlay .setup-modal>.setup-step');
+const nameStep = document.createElement('div');
+nameStep.className = 'setup-step pd-name';
+nameStep.innerHTML = '<label class="setup-step-label" for="pd-name">Your name</label><input id="pd-name" maxlength="12" placeholder="Slayer" autocomplete="off" enterkeyhint="done">';
+const nameCss = document.createElement('style');
+nameCss.textContent = `#setup-overlay .setup-modal:not(.ch-picking)>.pd-name{display:flex;flex-direction:row;align-items:center;gap:10px}#setup-overlay .pd-name label{flex:none;width:auto;margin:0}
+  .pd-name input{flex:1;min-width:0;box-sizing:border-box;text-align:center;font:inherit;font-size:16px;color:#f6eedc;
+  background:rgba(255,255,255,.06);border:1px solid rgba(232,184,109,.5);border-radius:14px;padding:5px 12px}`;
+document.head.append(nameCss);
+// After the card's own listener has put its Back button above the first step, so the name sits under Back.
+addEventListener('DOMContentLoaded', () => firstStep.before(nameStep));
+const nameBox = nameStep.querySelector('input');
+nameBox.value = ownerName() === 'Slayer' ? '' : ownerName();
+nameBox.onkeydown = e => { if (e.key === 'Enter') nameBox.blur(); };
+nameBox.oninput = () => {
+  try { localStorage.setItem(NAME_KEY, nameBox.value.trim()); } catch (error) { /* storage unavailable: the name is not kept */ }
+};
