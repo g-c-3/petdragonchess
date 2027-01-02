@@ -184,6 +184,10 @@ def main() -> None:
     src = patch(src, "const labelText = d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION';",
                 "const labelText = d.boardLabel === '' ? '' : (d.boardLabel || 'THE GAME STARTED IN THIS UNBELIEVABLE POSITION');", 1)
     src = patch(src, "  ctx.fillText(labelText, W / 2, labelY);", "  if (labelText) ctx.fillText(labelText, W / 2, labelY);", 1)
+    # Two Players share card (DECISIONS.md 106): its own label under the first figure, and no "I played".
+    tiers = "['Easiest','Easy','Medium','Hard','Hardest'][d.preset.tier]"
+    src = patch(src, tiers, "(d.preset.label || " + tiers + ")", 3)
+    src = patch(src, " | I played: ${d.playerColorLabel}", "${d.two ? '' : ' | I played: ' + d.playerColorLabel}", 1)
     src = patch(src, HEAD_END, '<link rel="stylesheet" href="app-overrides.css">\n'
                 '<script src="backup.js"></script><script src="dragon.js"></script><script src="challenger-mode.js"></script>\n</head>', 1)
     (ASSETS / "index.html").write_text(minify_page(one_page(src)), encoding="utf8")

@@ -63,6 +63,14 @@ export function archive(rec) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (error) { /* storage full: this game is not kept */ }
 }
 
+// A finished Two Players game: listed, replayed and shared, never part of the Single Player figures (DECISIONS.md 106).
+export function archiveTwo(game) {
+  const list = games();
+  list.push({ ...game, two: true, counted: false });
+  while (list.length > KEEP) list.shift();
+  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (error) { /* storage full: this game is not kept */ }
+}
+
 export function stats(list) {
   const counted = list.filter(g => g.counted);
   const tally = some => ({ win: some.filter(g => g.result === 'win').length,
@@ -115,7 +123,7 @@ const TAB_NAMES = { ch: 'Challenger', pd: 'Pet Dragon', cm: 'Champion' };
 
 function draw(panel) {
   const list = games().filter(g => (g.mode || 'ch') === tab);
-  const s = stats(list);
+  const s = stats(list.filter(g => !g.two));
   const challenger = tab === 'ch';
   const head = el('div', 'ch-h-head');
   head.append(el('strong', '', 'History & stats'), button('ch-h-btn', 'Close', () => { panel.hidden = true; }));
@@ -147,6 +155,17 @@ function draw(panel) {
   for (const g of [...list].reverse()) {
     const row = el('div', 'ch-h-game');
     const when = new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    if (g.two) {
+      const n = g.events.length;
+      row.append(el('b', 'ch-h-draw', g.title), el('span', '', ` · ${g.reason} · ${when}`),
+        el('div', '', `Two Players · ${g.moves} move${g.moves === 1 ? '' : 's'} · ` +
+          (challenger ? `${n} mutation${n === 1 ? '' : 's'}` : TAB_NAMES[tab])));
+      if (g.plies && (challenger || g.start)) {
+        row.append(button('ch-h-btn ch-h-replay', 'Replay', () => { panel.hidden = true; window.pdReplayGame(g); }));
+      }
+      body.push(row);
+      continue;
+    }
     const who = g.assist === null ? '' : ` · engine played your side (${levelName(g.assist)})`;
     row.append(
       el('b', 'ch-h-' + g.result, { win: 'Won', draw: 'Draw', loss: 'Lost' }[g.result]),

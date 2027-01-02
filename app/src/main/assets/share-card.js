@@ -15,7 +15,7 @@
   const roundNow = () => ROUNDS[window.chMode ? 'ch' : window.cmMode ? 'cm' : 'pd'];
 
   // "White won", "Black won", or the draw's own words ("Stalemate \u2014 Draw").
-  const resultText = d => d.badge === 'draw' ? d.cleanOutcome
+  const resultText = d => d.two || d.badge === 'draw' ? d.cleanOutcome
     : `${(d.badge === 'win') === (d.playerColorLabel === 'White') ? 'White' : 'Black'} won`;
 
   // The mutations shown, in order, with a "+N" tile when there are more than fit.
@@ -78,7 +78,7 @@
     const badge = document.getElementById('share-outcome-badge');
     if (title.lastChild && title.lastChild.nodeType === 3) title.lastChild.textContent = 'Pet Dragon Chess';
     badge.textContent = resultText(d);
-    d.round = roundNow();
+    d.round = d.two ? ROUNDS[d.two] : roundNow();
     let head = document.getElementById('pd-share-head');
     if (!head) {
       head = document.createElement('div');

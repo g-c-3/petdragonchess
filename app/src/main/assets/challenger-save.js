@@ -121,8 +121,16 @@ window.startClockForColor = function (...args) {
   if (!paused) pageClock.apply(this, args);
 };
 
+// A replayed Two Players game names the sides; the next game gets its own names back.
+let ownName = null;
+const label = id => document.getElementById(id);
 const pageStartGame = window.startGame;
 window.startGame = function (...args) {
+  if (ownName !== null) {
+    label('player-name').textContent = ownName;
+    label('engine-name').textContent = modeNow() === 'pd' ? 'Pet Dragon' : 'Nightwing';
+    ownName = null;
+  }
   paused = null;
   held = null;
   boardMode = modeNow();
@@ -250,7 +258,7 @@ window.pdReplayGame = function (g) {
     replayKey = moveHistory;
     // The game is over: no clock, no opponent, only the share button and the replay buttons.
     customGameOver = true;
-    gameOverWinner = g.result === 'draw' ? null : g.result === 'win' ? g.color : (g.color === 'w' ? 'b' : 'w');
+    gameOverWinner = g.two ? g.winner : g.result === 'draw' ? null : g.result === 'win' ? g.color : (g.color === 'w' ? 'b' : 'w');
     gameOverReasonText = g.reason;
     recordStat('draw'); // clears the page's "game in progress" flag
     stopClock();
@@ -259,14 +267,19 @@ window.pdReplayGame = function (g) {
     engineThinking = false;
     setEngineStatus('ready');
     const msg = document.getElementById('game-msg');
-    msg.textContent = `Replay · ${{ win: 'You won', draw: 'Draw', loss: 'You lost' }[g.result]} · ${g.reason}`;
-    msg.className = 'game-msg show ' + (g.result === 'draw' ? 'draw' : g.result === 'win' ? 'win' : 'lose');
+    msg.textContent = g.two ? `Replay · ${g.title} · ${g.reason}` : `Replay · ${{ win: 'You won', draw: 'Draw', loss: 'You lost' }[g.result]} · ${g.reason}`;
+    msg.className = 'game-msg show ' + (g.result === 'draw' || g.two ? 'draw' : g.result === 'win' ? 'win' : 'lose');
     selectedSq = null;
     legalMoves = [];
     renderBoard();
     updateMoveList();
     updatePlayerBars();
     updateGameActionBtns();
+    if (g.two) {
+      ownName = label('player-name').textContent;
+      label('player-name').textContent = 'White';
+      label('engine-name').textContent = 'Black';
+    }
     showSnapshot(0);
     updateNavButtons();
   } catch (error) {

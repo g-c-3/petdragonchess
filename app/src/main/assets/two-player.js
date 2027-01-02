@@ -4,6 +4,7 @@ import { Chess } from './lib/chess.js';
 import { ChaosGame, chaosOpening } from './two-chaos.js';
 import { columns } from './chaos-intro.js';
 import { TwoChallenger, mutate } from './two-challenger.js';
+import { archiveTwo } from './challenger-history.js';
 
 const SAVES = { cm: 'pd_two_cm', pd: 'pd_two_pd', ch: 'pd_two_ch' }, SETS_KEY = 'pd_two_set', COLOUR_KEY = 'pd_two_colour', TIME_KEY = 'pd_two_minutes';
 const SETS = [['two-bands', 'Two bands'], ['single-band', 'Single band'], ['inlaid-bar', 'Inlaid bar'],
@@ -93,7 +94,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .tp-dot{width:18px;height:18px;border-radius:50%;border:2px solid #e9a82a}
 #tp .tp-sheet.hues{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.tp-sheet.hues h2{grid-column:1/-1;margin:0}
 #tp .tp-sheet.hues button{display:flex;flex-direction:column;align-items:center;gap:2px;margin:0;padding:6px 2px;font-size:12px}.tp-sheet.hues img{width:40px;height:40px;background:#b58863;border-radius:6px}
-.picker-overlay.tp-turned{transform:rotate(180deg)}
+.picker-overlay.tp-turned,#share-modal-overlay.tp-turned{transform:rotate(180deg)}
 </style>`);
 
 const root = document.createElement('div');
@@ -112,10 +113,14 @@ const on = (node, query, fn) => node.querySelectorAll(query).forEach(n => { n.on
 const saveKey = () => SAVES[round.key];
 const live = () => !!read(saveKey());
 
+// Time on the game screen, in milliseconds, for the share card.
+const spent = () => game.spent + (game.since ? Date.now() - game.since : 0);
+const pause = () => { if (game?.since) { game.spent = spent(); game.since = 0; } };
+
 function save() {
   if (!game) return;
   write(saveKey(), game.over ? null : JSON.stringify({ v: 1, fen: round.key === 'pd' ? game.chess.fen : undefined,
-    moves: game.chess.history(), ch: game.chess.data?.(), clocks: game.clocks, minutes: game.minutes }));
+    moves: game.chess.history(), ch: game.chess.data?.(), start: game.start, spent: spent(), clocks: game.clocks, minutes: game.minutes }));
 }
 function load() {
   try {
@@ -123,7 +128,7 @@ function load() {
     const chaos = round.key === 'pd';
     const chess = s.ch ? new TwoChallenger(s.ch) : chaos ? new ChaosGame(s.fen) : new Chess();
     for (const m of s.ch ? [] : s.moves) chess.move(chaos ? { from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] } : m);
-    return { chess, clocks: s.clocks, minutes: s.minutes, over: null };
+    return { chess, clocks: s.clocks, minutes: s.minutes, start: s.start, spent: s.spent || 0, over: null };
   } catch { write(saveKey(), null); return null; }
 }
 
@@ -137,6 +142,7 @@ function close() {
   clock(false);
   clearAsk();
   save();
+  pause();
   if (screen === 'game') window._releaseWakeLock?.();
   screen = null;
   sheet = null;
@@ -174,7 +180,8 @@ function clockPage() {
   on(page, '.tp-start', () => {
     write(TIME_KEY, String(minutes));
     const chess = round.key === 'pd' ? new ChaosGame(chaosOpening()) : round.key === 'ch' ? new TwoChallenger() : new Chess();
-    play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, over: null });
+    const start = round.key === 'pd' ? chess.fen : new Chess().fen();
+    play({ chess, clocks: { w: minutes * 60, b: minutes * 60 }, minutes, start, spent: 0, over: null });
     save();
     if (round.key === 'pd') startIntro();
   });
@@ -183,6 +190,7 @@ function clockPage() {
 // ---------- game ----------
 function play(next) {
   game = next;
+  game.since = Date.now();
   selected = null;
   show('game');
   root.innerHTML = '<div class="tp-side top" data-c="b"></div><div class="tp-board"></div><div class="tp-side" data-c="w"></div>';
@@ -257,14 +265,59 @@ function finish(title, why) {
   selected = null;
   sheet?.remove();
   sheet = null;
+  pause();
   save();
+  const kept = title === 'Game aborted' ? null : record(title, why);
   window._releaseWakeLock?.();
   window.playSound?.('gameOver');
   draw();
-  const half = turned => `<div class="tp-sheet ${turned}"><h2>${title}</h2><div>${why}</div><button class="again">New game</button><button class="look">View board</button></div>`;
+  const half = turned => `<div class="tp-sheet ${turned}"><h2>${title}</h2><div>${why}</div>${kept ? '<button class="share">Share</button>' : ''}<button class="again">New game</button><button class="look">View board</button></div>`;
   openSheet($(`<div class="tp-veil">${half('turned')}${half('')}</div>`));
+  on(sheet, '.share', (e, button) => share(kept, !!button.closest('.turned')));
   on(sheet, '.again', clockPage);
   on(sheet, '.look', closeSheet);
+}
+
+// The finished game goes to the history (DECISIONS.md 106). A game saved by an older version may lack what a
+// replay needs (a Chaos opening, or earlier mutations): it is then listed without one.
+function record(title, why) {
+  const { chess } = game;
+  const plies = chess.history({ verbose: true }).map(m => [m.from, m.to, m.promotion || m.uci?.[4] || '']);
+  if (!plies.length) return null;
+  const events = chess.events || [];
+  const whole = round.key === 'ch' ? events.length === chess.st.events : round.key !== 'pd' || !!game.start;
+  const winner = title === 'Draw' ? null : title === `${NAME.w} wins` ? 'w' : 'b';
+  const kept = { at: Date.now(), mode: round.key, title, reason: why, winner, result: winner ? 'decided' : 'draw',
+    color: 'w', level: selectedDifficulty, moves: Math.ceil(plies.length / 2), start: round.key === 'ch' ? undefined : game.start,
+    events: events.map(e => [e.event.kind, e.event.types.map(t => t.toLowerCase())]), record: events,
+    plies: whole ? plies : undefined };
+  archiveTwo(kept);
+  return kept;
+}
+
+// The page's own share card, filled for two players.
+function share(kept, turned) {
+  const chaos = round.key === 'pd', board = chaos && game.start ? new ChaosGame(game.start).board() : game.chess.board().flat();
+  const words = { add: 'Added', del: 'Removed', swap: 'Swapped' }, counts = { add: 'added', del: 'removed', swap: 'swapped' };
+  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+  const n = kept.events.length, seconds = Math.floor(game.spent / 1000), two = v => String(v).padStart(2, '0');
+  const data = {
+    two: round.key, outcome: kept.title, cleanOutcome: kept.title, badge: kept.winner ? 'win' : 'draw',
+    preset: { emoji: '⚔️', name: '2 Players', tier: 0, label: game.minutes ? `${game.minutes} min clock` : 'No clock' },
+    moves: kept.moves, gameTime: `${Math.floor(seconds / 60)}m ${two(seconds % 60)}s`, playerColorLabel: 'White',
+    startBoard: board.map(p => (p ? { color: p.color, type: p.type } : null)), boardFlipped: false,
+    boardLabel: round.key === 'ch' ? '' : chaos && game.start ? undefined : 'THE FINAL POSITION',
+  };
+  if (round.key === 'ch') {
+    data.mutChips = kept.events.map(([kind, types]) => ({ kind, types: types.map(t => t.toUpperCase()) }));
+    const parts = Object.keys(counts).map(k => [kept.events.filter(e => e[0] === k).length, counts[k]]).filter(p => p[0]);
+    const items = kept.events.map(([k, types]) => `${words[k]} ${types.map(t => names[t] || t).join(' and ')}`);
+    data.mutLines = n ? [`⚡ ${n} mutation${n === 1 ? '' : 's'}: ${parts.map(p => p.join(' ')).join(' · ')}`,
+      items.slice(0, 3).join(' · ') + (n > 3 ? ` · +${n - 3} more` : '')] : ['⚡ No mutations this game'];
+  }
+  _shareData = data;
+  window.showShareCard();
+  document.getElementById('share-modal-overlay').classList.toggle('tp-turned', turned);
 }
 
 function openSheet(node) { sheet?.remove(); sheet = node; root.append(node); }
@@ -451,13 +504,15 @@ for (const id of ['palette-overlay', 'sound-overlay', 'glow-overlay', 'info-over
 }
 document.addEventListener('visibilitychange', () => {
   if (screen !== 'game') return;
-  if (document.hidden) { endIntro(); clock(false); save(); } else clock(true);
+  if (document.hidden) { endIntro(); clock(false); save(); pause(); } else { if (!game.over) game.since = Date.now(); clock(true); }
 });
 
 // Back: close what is on top, then step towards the home screen. The game is kept.
 function back() {
   if (!screen) return false;
-  if (ask || root.querySelector('.tp-ask')) clearAsk();
+  const card = document.getElementById('share-modal-overlay');
+  if (card?.classList.contains('show')) card.classList.remove('show');
+  else if (ask || root.querySelector('.tp-ask')) clearAsk();
   else if (sheet) { closeSheet(); selected = null; draw(); }
   else if (screen === 'time') choose(single);
   else close();
